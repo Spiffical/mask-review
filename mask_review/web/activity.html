@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Activity · Mask review</title>
+<style>
+/* mask-review's activity page: who has joined, what each person changed and when, and every change in turn. Served by
+   mask_review/server.py from /api/activity (mask_review/activity.py); the same dark bench as the review page. */
+:root {
+  color-scheme: dark;
+  --bg: #0c1214; --panel: #141d20; --raise: #1c282c; --line: #2c3b40; --ink: #e8efee; --muted: #9fb2b4; --accent: #6fd6cf;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  /* people, in the order they joined (validated against --panel: all six checks pass); a ninth and later share --other */
+  --p1: #338ced; --p2: #e76624; --p3: #00a888; --p4: #d28e05; --p5: #e24d8b; --p6: #0aac23; --p7: #9887ef; --p8: #eb6263; --other: #66767d;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 400 15px/1.45 var(--sans); }
+a { color: var(--accent); }
+header { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; padding: 10px 18px; background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 3; }
+header h1 { font-size: 1rem; font-weight: 600; margin: 0; }
+header .grow { flex: 1 1 auto; }
+.num, td.n, th.n { font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+main { max-width: 1280px; margin: 0 auto; padding: 18px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 26px; }
+h2 { font-size: 0.95rem; font-weight: 600; margin: 0 0 10px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.stat { background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 10px 14px; }
+.stat b { display: block; font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.stat span { color: var(--muted); font-size: 0.85rem; }
+.wrap { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+th, td { padding: 7px 10px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { color: var(--muted); font-weight: 500; position: sticky; top: 0; background: var(--panel); }
+th.n, td.n { text-align: right; }
+th[data-k] { cursor: pointer; user-select: none; }
+th[data-k]:hover { color: var(--ink); }
+th[aria-sort="descending"]::after { content: " ↓"; } th[aria-sort="ascending"]::after { content: " ↑"; }
+tr:last-child td { border-bottom: 0; }
+td.idle { color: var(--muted); }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 7px; vertical-align: -1px; }
+.what { color: var(--ink); }
+.tag { font-size: 0.78rem; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; margin-left: 6px; }
+#chart { background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 12px 14px 6px; position: relative; }
+#chart svg { width: 100%; height: 190px; display: block; }
+#chart .grid { stroke: var(--line); stroke-width: 1; }
+#chart text { fill: var(--muted); font: 11px var(--sans); }
+#chart .hit { fill: transparent; }
+#chart .hit:hover { fill: rgba(255,255,255,.05); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 0.85rem; color: var(--muted); padding: 6px 0 4px; }
+#tip { position: absolute; pointer-events: none; background: var(--raise); border: 1px solid var(--line); border-radius: 7px; padding: 7px 10px; font-size: 0.85rem; box-shadow: 0 8px 24px rgba(0,0,0,.5); z-index: 2; }
+#tip div { white-space: nowrap; }
+.filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+select, input { font: inherit; color: inherit; background: var(--raise); border: 1px solid var(--line); border-radius: 7px; padding: 6px 9px; }
+.note { color: var(--muted); font-size: 0.85rem; margin-top: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <a href="/">← Back to the review</a>
+  <h1 id="title">Activity</h1>
+  <span class="grow"></span>
+  <span class="muted num" id="upd"></span>
+  <a href="/export/activity.csv" download>Every change (CSV)</a>
+</header>
+<main>
+  <section class="stats" id="stats" aria-label="In short"></section>
+
+  <section>
+    <h2>Annotators</h2>
+    <div class="wrap"><table id="people-t"><thead><tr>
+      <th data-k="name">Person</th><th data-k="joined">Joined</th><th class="n" data-k="changes" title="Every saved change to an animal's label">Changes</th>
+      <th class="n" data-k="checked" title="Said a label was right">Checked</th><th class="n" data-k="named" title="Gave a name or changed it">Named</th>
+      <th class="n" data-k="moved" title="Moved a box">Boxes moved</th><th class="n" data-k="added" title="Drew a box for a missing animal">Added</th>
+      <th class="n" data-k="removed" title="Removed a label (not an animal, or a duplicate)">Removed</th>
+      <th class="n" data-k="marked" title="Frames marked right">Frames right</th><th class="n" data-k="frames" title="Frames with any change by this person">Frames worked on</th>
+      <th data-k="first">First change</th><th data-k="last">Last change</th></tr></thead><tbody></tbody></table></div>
+    <p class="note">A person joins by giving a name on the review page. Their email, if they gave one, stays on the server and is not shown here.</p>
+  </section>
+
+  <section>
+    <h2 id="chart-h">Changes per day</h2>
+    <div id="chart"><svg id="svg" role="img" aria-labelledby="chart-h"></svg><div class="legend" id="legend"></div><div id="tip" hidden></div></div>
+  </section>
+
+  <section>
+    <h2>Every change, newest first</h2>
+    <div class="filters">
+      <select id="f-who" aria-label="Whose changes"><option value="">Everyone</option></select>
+      <input id="f-frame" placeholder="Frame contains…" aria-label="Frame contains" size="28">
+      <span class="muted num" id="f-n"></span>
+    </div>
+    <div class="wrap"><table id="recent-t"><thead><tr><th>When</th><th>Who</th><th>What changed</th><th>Name after it</th><th>Frame</th><th class="n">Label</th></tr></thead><tbody></tbody></table></div>
+    <p class="note" id="recent-note"></p>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const when = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const dayName = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
+const t = s => s ? when.format(new Date(s)) : '';
+const ago = s => { if (!s) return ''; const m = Math.round((Date.now() - new Date(s)) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
+const colour = k => k < 8 ? `var(--p${k + 1})` : 'var(--other)';
+const dayKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+let A = null, sortK = 'last', sortDir = -1;
+
+function row(p) {
+  const k = p.kinds || {};
+  return { name: p.name, joined: p.joined || '', changes: p.changes, checked: k.checked || 0, named: (k.named || 0) + (k.renamed || 0),
+           moved: k['box moved'] || 0, added: k.added || 0, removed: k.removed || 0, marked: p.marked, frames: p.frames, first: p.first || '', last: p.last || '' };
+}
+function stats() {
+  const active = A.people.filter(p => p.changes || p.marked).length;
+  const n = v => Number(v).toLocaleString();  // 1,793 as the review page writes it
+  const items = [[n(A.people.length), 'people joined'], [n(active), 'people who made changes'],
+                 [n(A.changes), `changes, to ${n(A.labels)} ${A.labels === 1 ? 'label' : 'labels'}`],
+                 [`${n(A.checked)} of ${n(A.animals)}`, 'animals checked'], [`${n(A.marked)} of ${n(A.frames)}`, 'frames checked'],
+                 [A.last ? ago(A.last) : 'none yet', A.last ? 'last change, ' + t(A.last) : 'no change saved yet']];
+  $('stats').innerHTML = items.map(([b, s]) => `<div class="stat"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
+}
+function people() {
+  const rows = A.people.map((p, i) => ({ i, ...row(p) }));
+  rows.sort((a, b) => { const x = a[sortK], y = b[sortK]; return (x < y ? -1 : x > y ? 1 : 0) * sortDir || a.i - b.i; });
+  document.querySelectorAll('#people-t th').forEach(th => th.setAttribute('aria-sort', th.dataset.k === sortK ? (sortDir < 0 ? 'descending' : 'ascending') : 'none'));
+  const n = v => `<td class="n${v ? '' : ' idle'}">${v}</td>`;
+  $('people-t').tBodies[0].innerHTML = rows.map(r => `<tr><td><span class="dot" style="background:${colour(r.i)}"></span>${esc(r.name)}</td>
+    <td title="${esc(r.joined)}">${esc(t(r.joined))}</td>${n(r.changes)}${n(r.checked)}${n(r.named)}${n(r.moved)}${n(r.added)}${n(r.removed)}${n(r.marked)}${n(r.frames)}
+    <td title="${esc(r.first)}">${esc(t(r.first))}</td><td title="${esc(r.last)}">${esc(t(r.last))}</td></tr>`).join('');
+}
+document.querySelectorAll('#people-t th[data-k]').forEach(th => th.onclick = () => {
+  if (sortK === th.dataset.k) sortDir = -sortDir; else { sortK = th.dataset.k; sortDir = th.dataset.k === 'name' ? 1 : -1; }
+  people();
+});
+
+function chart() {
+  const svg = $('svg'), W = svg.clientWidth || 900, H = 190, L = 36, R = 6, T = 8, B = 22;
+  if (!A.events.length) { svg.innerHTML = `<text x="${L}" y="40">No changes yet.</text>`; $('legend').innerHTML = ''; return; }
+  const by = new Map();  // local day -> person -> count
+  for (const [at, k] of A.events) { const d = dayKey(new Date(at)); if (!by.has(d)) by.set(d, new Map()); const m = by.get(d), c = Math.min(k, 8); m.set(c, (m.get(c) || 0) + 1); }
+  const first = new Date(Math.min(...A.events.map(e => +new Date(e[0])))), last = new Date();
+  first.setHours(0, 0, 0, 0); last.setHours(0, 0, 0, 0);
+  const two = new Date(last); two.setDate(two.getDate() - 13); if (two < first) first.setTime(two.getTime());  // at least two weeks across
+  let days = []; for (let d = new Date(first); d <= last; d.setDate(d.getDate() + 1)) days.push(new Date(d));
+  const cut = days.length > 90; if (cut) days = days.slice(-90);
+  const tot = days.map(d => [...(by.get(dayKey(d)) || new Map()).values()].reduce((a, b) => a + b, 0)), max = Math.max(1, ...tot);
+  const step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000, 10000].find(v => max / v <= 4) || Math.ceil(max / 4);
+  const top = Math.ceil(max / step) * step, y = v => T + (H - T - B) * (1 - v / top), bw = (W - L - R) / days.length, gap = Math.min(2, bw * 0.25);
+  let s = '';
+  for (let v = 0; v <= top; v += step) s += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
+  const every = Math.max(1, Math.ceil(days.length / Math.max(2, Math.floor((W - L) / 70))));
+  days.forEach((d, j) => {
+    const x = L + j * bw, m = by.get(dayKey(d)) || new Map();
+    let base = 0;
+    const parts = [...m.entries()].sort((a, b) => a[0] - b[0]);
+    parts.forEach(([k, c], q) => {
+      const y0 = y(base), y1 = y(base + c), h = Math.max(0, y0 - y1 - (q ? 2 : 0));  // 2px of panel between stacked parts
+      const last = q === parts.length - 1, r = last ? Math.min(4, bw / 2 - gap, h) : 0;
+      s += last && r > 0 ? `<path d="M${x + gap / 2},${y0 - (q ? 2 : 0)} V${y1 + r} q0,-${r} ${r},-${r} H${x + bw - gap / 2 - r} q${r},0 ${r},${r} V${y0 - (q ? 2 : 0)} Z" fill="${colour(k)}"/>`
+        : `<rect x="${x + gap / 2}" y="${y1}" width="${Math.max(1, bw - gap)}" height="${h}" fill="${colour(k)}"/>`;
+      base += c;
+    });
+    if (j % every === 0) s += `<text x="${x + bw / 2}" y="${H - 6}" text-anchor="middle">${esc(dayName.format(d))}</text>`;
+    s += `<rect class="hit" data-j="${j}" x="${x}" y="${T}" width="${bw}" height="${H - T - B}"/>`;
+  });
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = s;
+  const shown = new Set(A.events.map(e => Math.min(e[1], 8)));
+  $('legend').innerHTML = [...shown].sort((a, b) => a - b).map(k => `<span><span class="dot" style="background:${colour(k)}"></span>${k < 8 ? esc(A.people[k].name) : 'others'}</span>`).join('')
+    + (cut ? '<span>the last 90 days</span>' : '') + '<span>days in your time zone</span>';
+  svg.querySelectorAll('.hit').forEach(h => {
+    h.onmousemove = e => {
+      const d = days[+h.dataset.j], m = by.get(dayKey(d)) || new Map(), tip = $('tip'), box = $('chart').getBoundingClientRect();
+      tip.innerHTML = `<div><b>${esc(dayName.format(d))}</b>: ${[...m.values()].reduce((a, b) => a + b, 0)} changes</div>` +
+        [...m.entries()].sort((a, b) => b[1] - a[1]).map(([k, c]) => `<div><span class="dot" style="background:${colour(k)}"></span>${k < 8 ? esc(A.people[k].name) : 'others'}: ${c}</div>`).join('');
+      tip.hidden = false; tip.style.left = Math.min(e.clientX - box.left + 14, box.width - tip.offsetWidth - 6) + 'px'; tip.style.top = (e.clientY - box.top + 12) + 'px';
+    };
+    h.onmouseleave = () => $('tip').hidden = true;
+  });
+}
+
+function recent() {
+  const who = $('f-who').value, fr = $('f-frame').value.trim().toLowerCase();
+  const rows = A.recent.filter(r => (who === '' || r.who === +who) && (!fr || r.frame.toLowerCase().includes(fr)));
+  $('f-n').textContent = `${rows.length} shown`;
+  $('recent-t').tBodies[0].innerHTML = rows.map(r => `<tr><td title="${esc(r.at)}">${esc(t(r.at))}</td>
+    <td><span class="dot" style="background:${colour(r.who)}"></span>${esc(A.people[r.who].name)}</td>
+    <td class="what">${esc(r.what.join(', '))}${r.why ? `<span class="tag" title="${esc(r.why)}">from a file</span>` : ''}</td>
+    <td>${r.name ? `<i>${esc(r.name)}</i>` : '<span class="muted">no name</span>'}${r.removed ? ' <span class="tag">removed</span>' : ''}</td>
+    <td><a href="/#${encodeURIComponent(r.frame)}" title="Open this frame in the review">${esc(r.frame)}</a></td><td class="n">${esc(r.id)} · v${esc(r.rev)}</td></tr>`).join('')
+    || '<tr><td colspan="6" class="muted">No changes yet.</td></tr>';
+  $('recent-note').textContent = A.changes > A.recent.length ? `The latest ${A.recent.length} of ${A.changes} changes. The CSV holds every one.` : '';
+}
+$('f-who').onchange = recent; $('f-frame').oninput = recent;
+
+async function load() {
+  try {
+    const r = await fetch('/api/activity', { cache: 'no-store' }); if (!r.ok) throw new Error(r.status);
+    A = await r.json();
+  } catch (e) { $('upd').textContent = 'Could not reach the server'; return; }
+  document.title = `Activity · ${A.title}`; $('title').textContent = `${A.title}: activity`;
+  const keep = $('f-who').value;
+  $('f-who').innerHTML = '<option value="">Everyone</option>' + A.people.map((p, i) => `<option value="${i}">${esc(p.name)}</option>`).join('');
+  $('f-who').value = keep;
+  stats(); people(); chart(); recent();
+  $('upd').textContent = 'Updated ' + new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date());
+}
+load();
+setInterval(() => { if (!document.hidden) load(); }, 30000);
+addEventListener('resize', () => A && chart());
+</script>
+</body>
+</html>

@@ -265,6 +265,70 @@ class Editing(Base):
         self.assertIn(b"<title>Mask review</title>", self.get("/"))
 
 
+class Activity(Base):
+    """Who did what and when: the activity page's numbers, each label's history, and the list of every change."""
+
+    def test_people_changes_and_history(self):
+        ann, ben = self.user("Ann", "ann@example.org"), self.user("Ben", "")
+        quiet = self.user("Cy", "")
+        self.put([self.label("m2", taxon=OPH, ok=True), self.label("m1", ok=True)], uid=ann)
+        code, d = self.put([self.label("m2", taxon=SAB, box=[50, 50, 70, 70]), self.label("xabcd12", taxon=OPH)], done=True, uid=ben)
+        self.assertTrue(all(k["at"].endswith("Z") for k in d["kept"]))
+        self.put([self.label("m1", removed=True)], uid=ann)
+        a = json.loads(self.get("/api/activity"))
+        people = {p["name"]: p for p in a["people"]}
+        self.assertEqual(set(people), {"Ann", "Ben", "Cy"})  # Cy joined and changed nothing
+        self.assertEqual((people["Ann"]["changes"], people["Ann"]["kinds"]), (3, dict(named=1, checked=2, removed=1)))
+        self.assertEqual((people["Ben"]["kinds"], people["Ben"]["marked"]), ({"renamed": 1, "box moved": 1, "added": 1}, 1))
+        self.assertEqual((people["Cy"]["changes"], people["Cy"]["first"]), (0, None))
+        self.assertEqual((a["changes"], a["labels"], a["marked"]), (5, 3, 1))
+        self.assertEqual(a["recent"][0]["what"], ["removed"])
+        self.assertNotIn(b"example.org", self.get("/api/activity"))  # emails never leave users.json
+        h = json.loads(self.get("/api/history/f1"))
+        self.assertEqual([(v["rev"], v["by"], v["what"]) for v in h["labels"]["m2"]],
+                         [(0, "a detector", ["found"]), (1, "Ann", ["named", "checked"]), (2, "Ben", ["renamed", "box moved"])])
+        self.assertEqual(h["labels"]["xabcd12"][0]["what"], ["added"])
+        self.assertEqual(h["labels"]["m2"][1]["state"]["taxon"], OPH)  # an earlier version, to restore from
+        rows = list(csv.DictReader(io.StringIO(self.get("/export/activity.csv").decode())))
+        self.assertEqual([(r["person"], r["label"], r["what_changed"]) for r in rows][-1], ("Ann", "m1", "removed"))
+        self.assertTrue(self.csv()["m2"]["label_changed_at"].endswith("Z"))
+        self.assertIn(b"Annotators", self.get("/activity"))
+        page = self.get("/")  # the page links to both: Activity in the top bar, every change in the Export menu
+        self.assertIn(b'id="b-activity" href="/activity"', page)
+        self.assertIn(b'href="/export/activity.csv" data-export', page)
+        del quiet
+
+    def test_counts_match_the_review_page(self):
+        """Animals checked of those the review page shows: a label under the cut, or removed, is not one of them."""
+        count = lambda: (lambda a: (a["checked"], a["animals"], a["marked"], a["frames"]))(json.loads(self.get("/api/activity")))
+        self.assertEqual(count(), (0, 1, 0, 1))  # m2 (score 40) is under the cut of 50
+        ann = self.user("Ann", "")
+        self.put([self.label("m2", ok=True)], uid=ann)  # a checked label is shown whatever its score
+        self.assertEqual(count(), (1, 2, 0, 1))
+        self.put([self.label("m1", removed=True)], done=True, uid=ann)
+        self.assertEqual(count(), (1, 1, 1, 1))
+        self.put([], done=False, uid=ann)  # opened again: no longer counted as marked right
+        self.assertEqual(count(), (1, 1, 0, 1))
+
+    def test_someone_else_changes_it_and_a_version_comes_back(self):
+        ann, ben = self.user("Ann", ""), self.user("Ben", "")
+        self.put([self.label("m1", taxon=OPH)], uid=ann)
+        self.put([self.label("m1", taxon=SAB)], uid=ben)  # Ben saw Ann's version: his change is taken
+        self.put([self.label("m1", taxon=OPH)], uid=ann)  # Ann restores hers, as a new version
+        vs = json.loads(self.get("/api/history/f1"))["labels"]["m1"]
+        self.assertEqual([(v["rev"], v["by"], v["state"]["taxon"]["name"]) for v in vs],
+                         [(0, "SAM 3", "Anoplopoma fimbria"), (1, "Ann", "Ophiuroidea"), (2, "Ben", "Anoplopoma fimbria"), (3, "Ann", "Ophiuroidea")])
+
+    def test_history_written_before_profiles(self):
+        (self.root / "edits").mkdir(exist_ok=True)
+        with open(self.root / "edits/history.jsonl", "a") as h:  # an old line: a name, no profile, labels as a list
+            h.write(json.dumps(dict(frame="f1", by="Old", at="2026-01-01T00:00:00Z", done=False,
+                                    labels=[dict(id="m1", box=[10, 10, 30, 20], taxon=None, removed=False, ok=False)])) + "\n")
+            h.write("not json\n")
+        a = json.loads(self.get("/api/activity"))
+        self.assertEqual([(p["name"], p["kinds"]) for p in a["people"]], [("Old", {"name cleared": 1})])
+
+
 class TheCut(Base):
     """What stays at the cut: removed never, added or checked always, the rest by score."""
 

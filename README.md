@@ -153,6 +153,13 @@ the animal someone else has open. Labels are saved one by one, so two people col
 animal at the same moment, and the second is then shown the first one's version. Every save is also written to
 `edits/history.jsonl` with who made it.
 
+Anyone may change an animal someone else has already labelled; nothing is overwritten. Each animal says who changed it
+last and when, and its **History** lists every version, the agents' own first, with who made each and when. **Restore**
+brings an earlier version back as a new change, so the history keeps them all. **Activity** (top bar, or `/activity`)
+shows who has joined, how many changes each person made and of what kind (checked, named, boxes moved, added, removed,
+frames marked right), their first and last change, the changes per day, and every change in turn with a link to its
+frame. **Export → Every change (CSV)** lists every change.
+
 There is no password: anyone who can open the page can edit, and the name a reviewer gives is taken as given. Keep the
 server on a private network. An email, when a reviewer gives one, brings their stars back on another computer; it stays
 in `edits/users.json` on the server and never appears in the page, the exports or the history.

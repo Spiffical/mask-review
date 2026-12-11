@@ -28,11 +28,33 @@ kbd { font: 500 0.78rem var(--mono); border: 1px solid var(--line); border-radiu
 #app { height: 100%; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) 340px; position: relative; }
 header { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
 header h1 { font-size: 1rem; font-weight: 600; min-width: 0; max-width: 24ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-header .grow { flex: 1 1 auto; }
+.hg { display: flex; align-items: center; gap: 8px 10px; min-width: 0; }
+.h-where { order: 1; }
+.h-people { order: 2; margin-left: auto; gap: 8px; }
+.h-break { order: 3; flex-basis: 100%; height: 0; }
+.h-progress { order: 4; }
+.h-tools { order: 5; margin-left: auto; }
+@media (min-width: 1720px) {  /* room for one row: where, progress ... tools, people */
+  .h-break { display: none; }
+  .h-progress { order: 2; }
+  .h-tools { order: 3; }
+  .h-people { order: 4; margin-left: 14px; padding-left: 14px; border-left: 1px solid var(--line); }
+}
+@media (max-width: 1279px) { header .btn kbd { display: none; } }  /* the keys stay in each button's tooltip */
 header .btn { padding: 5px 9px; }
 .num { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 0.9rem; white-space: nowrap; }
-#bar { width: 64px; height: 6px; border-radius: 3px; background: var(--raise); overflow: hidden; }
-#bar div { height: 100%; background: var(--accent); width: 0; }
+.tally { display: inline-flex; align-items: center; gap: 12px; padding: 4px 14px 4px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); white-space: nowrap; font-size: 0.88rem; line-height: 1; }
+.tally .lbl { font-size: 0.7rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.tally .tl { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; cursor: default; }
+.tally .sep { width: 1px; align-self: stretch; background: var(--line); }
+.tally b { font-weight: 650; color: var(--ink); }
+.tally .of, .tally .u { color: var(--muted); }
+.tally .u { margin-left: 1px; }
+.ring { width: 18px; height: 18px; flex: none; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke-width: 3; }
+.ring .trk { stroke: var(--line); }
+.ring .arc { stroke: var(--accent); stroke-linecap: round; stroke-dasharray: 44 44; stroke-dashoffset: 44; transition: stroke-dashoffset .5s ease; }
+.tally .tl.full b { color: var(--accent); }
 .btn { border: 1px solid var(--line); background: var(--raise); border-radius: 7px; padding: 6px 12px; min-height: 36px; }
 .btn:hover { border-color: var(--accent); }
 .btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
@@ -43,20 +65,31 @@ header .btn { padding: 5px 9px; }
 .ck { display: flex; gap: 6px; align-items: center; font-size: 0.9rem; white-space: nowrap; }
 .ck.off { opacity: 0.45; }
 .switch { display: flex; }
+.seg { display: flex; border-radius: 7px; }
+.seg .btn { border-radius: 0; }
+.seg .btn:first-child { border-radius: 7px 0 0 7px; }
+.seg .btn + .btn { border-left-width: 0; }
+.seg .btn:last-child, .seg .btn:has(+ .btn[hidden]), #app:not([data-mode="frame"]) .seg .btn:has(+ .frame-only) { border-radius: 0 7px 7px 0; }  /* the last one shown */
+.caret { font-size: 0.75em; color: var(--muted); margin-left: 2px; }
+a.btn { display: inline-flex; align-items: center; text-decoration: none; color: inherit; }
+a.btn.plain { color: var(--muted); }
+#b-who { display: inline-flex; align-items: center; gap: 7px; color: var(--ink); }
+#b-who .me { width: 24px; height: 24px; border-radius: 50%; display: inline-grid; place-items: center; font: 600 0.66rem var(--sans); color: #06141a; flex: none; }
 .switch .btn:first-child { border-radius: 7px 0 0 7px; }
 .switch .btn:last-child { border-radius: 0 7px 7px 0; border-left: 0; }
 #app:not([data-mode="frame"]) .frame-only { display: none; }
 #app[data-mode="frame"] .tiles-only { display: none; }
 #people { display: flex; }
 .av { width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--panel); margin-left: -6px; padding: 0; font: 600 0.72rem var(--sans); color: #06141a; }
-#export { position: relative; }
-#export summary { list-style: none; cursor: pointer; }
-#export summary::-webkit-details-marker { display: none; }
-#export .menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 12; width: 270px; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 6px; box-shadow: 0 10px 30px rgba(0,0,0,.6); display: grid; }
-#export .menu a, #export .menu .mi { color: inherit; text-decoration: none; padding: 8px 10px; border-radius: 6px; border: 0; background: none; text-align: left; font: inherit; }
-#export .menu a:hover, #export .menu .mi:hover { background: var(--raise); }
-#export .menu span { display: block; color: var(--muted); font-size: 0.82rem; }
-#export .menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 6px; width: auto; }
+.dd { position: relative; }
+.dd summary { list-style: none; cursor: pointer; }
+.dd summary::-webkit-details-marker { display: none; }
+.dd .menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 12; width: min(270px, calc(100vw - 16px)); overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 6px; box-shadow: 0 10px 30px rgba(0,0,0,.6); display: grid; }
+.dd .menu a, .dd .menu .mi { color: inherit; text-decoration: none; padding: 8px 10px; border-radius: 6px; border: 0; background: none; text-align: left; font: inherit; }
+.dd .menu a:hover, .dd .menu .mi:hover { background: var(--raise); }
+.dd .menu .mh { font-size: 0.7rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding: 8px 10px 2px; }
+.dd .menu span { display: block; color: var(--muted); font-size: 0.82rem; }
+.dd .menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 6px; width: auto; }
 #status { min-width: 7ch; text-align: right; }
 #status.bad { color: var(--bad); }
 
@@ -155,6 +188,14 @@ header .btn { padding: 5px 9px; }
 #pop .now b { font-weight: 600; }
 #pop .src { color: var(--muted); font-size: 0.85rem; }
 #pop .state { border: 1px dashed var(--line); border-radius: 7px; padding: 6px 8px; font-size: 0.88rem; color: var(--muted); }
+#pop .hist-b { padding: 0 4px; min-height: 0; font-size: 0.85rem; text-decoration: underline; text-underline-offset: 2px; }
+#pop .hist { border: 1px solid var(--line); border-radius: 7px; font-size: 0.85rem; max-height: 220px; overflow-y: auto; }
+#pop .hist div { display: flex; gap: 8px; align-items: baseline; padding: 5px 8px; border-top: 1px solid var(--line); }
+#pop .hist div:first-child { border-top: 0; }
+#pop .hist .v { color: var(--muted); font-variant-numeric: tabular-nums; flex: none; }
+#pop .hist .t { flex: 1 1 auto; min-width: 0; }
+#pop .hist .now-v { color: var(--accent); font-size: 0.8rem; flex: none; }
+#pop .hist .btn { padding: 1px 8px; min-height: 0; font-size: 0.8rem; flex: none; }
 #pop .state .btn { margin-left: 4px; min-height: 30px; padding: 2px 10px; font-size: 0.88rem; }
 #over .act text { font: 700 15px var(--sans); fill: #fff; stroke: none; text-anchor: middle; dominant-baseline: central; }
 #q, #note { width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px; }
@@ -336,39 +377,58 @@ aside .foot { border-top: 1px solid var(--line); }
   .tile .sq { opacity: 1; }
   .thead .tt .num { white-space: normal; }
   #pop { width: min(320px, calc(100% - 16px)); }
-  #bar { width: 90px; }
+  .hg { flex-wrap: wrap; }
+  .h-tools, .h-people { margin-left: 0; }
 }
 </style>
 </head>
 <body>
 <div id="app" data-mode="frame">
   <header>
+    <div class="hg h-where">
     <h1 id="title">Mask review</h1>
     <div class="switch" role="group" aria-label="What to look at">
       <button class="btn" id="b-frames" aria-pressed="true" title="One frame at a time">Frames</button>
       <button class="btn" id="b-tiles" aria-pressed="false" title="Every animal of one name, from every frame">Tiles <kbd>T</kbd></button>
       <button class="btn" id="b-cut" aria-pressed="false" title="Choose the cut: the scores of all labels, and the labels nearest the cut" hidden>Cut <kbd>C</kbd></button>
     </div>
-    <div id="bar" aria-hidden="true"><div></div></div>
-    <span class="num" id="progress"></span>
+    </div>
+    <div class="hg h-people">
+      <div id="people" aria-label="Also here"></div>
+      <button class="btn plain" id="b-who" title="Your profile: change your name or email, or switch to someone else"></button>
+      <span class="num" id="status" role="status"></span>
+    </div>
+    <span class="h-break" aria-hidden="true"></span>
+    <div class="hg h-progress">
+    <div class="tally" role="group" aria-label="Checked so far">
+      <span class="lbl">Checked</span>
+      <span class="tl" id="t-anim"><svg class="ring" viewBox="0 0 20 20" aria-hidden="true"><circle class="trk" cx="10" cy="10" r="7"/><circle class="arc" cx="10" cy="10" r="7"/></svg><span><b></b> <span class="of"></span> <span class="u">animals</span></span></span>
+      <span class="sep" aria-hidden="true"></span>
+      <span class="tl" id="t-frame"><svg class="ring" viewBox="0 0 20 20" aria-hidden="true"><circle class="trk" cx="10" cy="10" r="7"/><circle class="arc" cx="10" cy="10" r="7"/></svg><span><b></b> <span class="of"></span> <span class="u">frames</span></span></span>
+    </div>
     <div id="cutbox" hidden></div>
-    <span class="grow"></span>
-    <button class="btn" id="b-hide" aria-pressed="false" title="Hide or show the outlines (H)">Hide <kbd>H</kbd></button>
-    <button class="btn" id="b-names" aria-pressed="false" title="Write the name beside every animal">Names <kbd>N</kbd></button>
-    <button class="btn" id="b-lit" aria-pressed="false" title="Brighten the picture">Brighten <kbd>L</kbd></button>
-    <button class="btn frame-only" id="b-vid" aria-pressed="false" title="Play the video around this frame" hidden>Video <kbd>V</kbd></button>
-    <button class="btn" id="b-undo" title="Undo your last change">Undo <kbd>Z</kbd></button>
-    <details id="export"><summary class="btn plain">Export</summary><div class="menu">
+    </div>
+    <div class="hg h-tools">
+    <div class="seg" role="group" aria-label="What the picture shows">
+      <button class="btn" id="b-hide" aria-pressed="false" title="Hide or show the outlines (H)">Hide <kbd>H</kbd></button>
+      <button class="btn" id="b-names" aria-pressed="false" title="Write the name beside every animal (N)">Names <kbd>N</kbd></button>
+      <button class="btn" id="b-lit" aria-pressed="false" title="Brighten the picture (L)">Brighten <kbd>L</kbd></button>
+      <button class="btn frame-only" id="b-vid" aria-pressed="false" title="Play the video around this frame (V)" hidden>Video <kbd>V</kbd></button>
+    </div>
+    <button class="btn" id="b-undo" title="Undo your last change (Z)">Undo <kbd>Z</kbd></button>
+    <details id="export" class="dd"><summary class="btn plain" title="Download the labels or the reviewers' work">Export <span class="caret" aria-hidden="true">▾</span></summary><div class="menu">
+      <div class="mh">Labels</div>
       <a href="/export/labels.coco.json?frames=all" data-export>COCO, all frames<span>The kept labels: exact masks, boxes, names with their AphiaIDs</span></a>
       <a href="/export/labels.coco.json?frames=checked" data-export>COCO, checked frames<span>Only the frames marked right, for a training set</span></a>
       <a href="/export/labels.coco.json?frames=all&amp;seg=polygon" data-export>COCO with polygons<span>All frames, outlines as polygons instead of masks</span></a>
-      <a href="/export/labels.csv" data-export>CSV<span>Every label: kept or not, its score, its name, what was changed</span></a>
+      <a href="/export/labels.csv" data-export>CSV<span>One row per label: kept or not, its score, its name, who changed it last and when</span></a>
+      <div class="mh">Reviewers' work</div>
+      <a href="/export/activity.csv" data-export>Every change (CSV)<span>One row per change: who made it, when, and what it changed</span></a>
       <a href="/export/decisions.json" data-export>Decisions<span>Everything decided here, to keep or to load into another copy</span></a>
       <hr><button type="button" class="mi" id="x-load">Load decisions…<span>Lay a saved decisions file over this review</span></button></div></details>
+    <a class="btn plain" id="b-activity" href="/activity" target="_blank" rel="noopener" title="Who has joined, how much each person has checked and changed, and when (opens in a new tab)">Activity <span class="caret" aria-hidden="true">↗</span></a>
     <input type="file" id="x-file" accept=".json,application/json" hidden>
-    <div id="people" aria-label="Also here"></div>
-    <button class="btn plain" id="b-who" title="Your profile"></button>
-    <span class="num" id="status" role="status"></span>
+    </div>
   </header>
 
   <div id="view">
@@ -596,8 +656,9 @@ function commit(fs, undoing) {
       if (s === was) continue;
       entry.push({ f: f.id, id: l.id, before: was === undefined ? null : was, after: s });
       f.mark.set(l.id, s); pending(f).ids.add(l.id);
+      if (me) { l.by = me.name; l.at = new Date().toISOString().slice(0, 19) + 'Z'; }  // shown at once; the server's time follows the save
     }
-    if (f.done !== f.markDone) { entry.push({ f: f.id, done: f.markDone }); f.markDone = f.done; if (f.done) { f.by = me ? me.name : ''; f.done_cut = cut; } else f.done_cut = null; pending(f).done = true; }
+    if (f.done !== f.markDone) { entry.push({ f: f.id, done: f.markDone }); f.markDone = f.done; if (f.done) { f.by = me ? me.name : ''; f.at = new Date().toISOString().slice(0, 19) + 'Z'; f.done_cut = cut; } else f.done_cut = null; pending(f).done = true; }
   }
   if (entry.length) {
     if (!undoing) { undo.push(entry); if (undo.length > 300) undo.shift(); }
@@ -616,7 +677,7 @@ async function flush(leaving) {
   saving = post('/api/save', { uid: me.uid, session, changes }, { keepalive: leaving === true })
     .then(d => {
       failing = false;
-      for (const k of d.kept) { const l = frames.get(k.frame) && frames.get(k.frame).labels.find(x => x.id === k.id); if (l) { l.rev = k.rev; l.by = me.name; } }
+      for (const k of d.kept) { const l = frames.get(k.frame) && frames.get(k.frame).labels.find(x => x.id === k.id); if (l) { l.rev = k.rev; l.by = me.name; if (k.at) l.at = k.at; } }
       sending = null;
       for (const t of d.theirs) {
         const f = frames.get(t.frame), p = pend.get(t.frame); if (!f) continue;
@@ -723,11 +784,13 @@ function take(events) {
       const shown = mode === 'frame' && f === cur && sel.has(x.id);
       if (put(f, x) && shown) { again = true; if (x.removed) { sel.delete(x.id); say(`${esc(e.by)} removed that animal.`); } }
     }
-    if (!(pend.get(f.id) && pend.get(f.id).done) && !(sending && sending.get(f.id) && sending.get(f.id).done)) { f.done = f.markDone = e.done; f.by = e.done_by; f.done_cut = isNum(e.done_cut) ? e.done_cut : null; }
+    if (!(pend.get(f.id) && pend.get(f.id).done) && !(sending && sending.get(f.id) && sending.get(f.id).done)) { f.done = f.markDone = e.done; f.by = e.done_by; if (e.done_at) f.at = e.done_at; f.done_cut = isNum(e.done_cut) ? e.done_cut : null; }
   }
   refresh();
   if (again && !pop.hidden) { if (walk && !sel.size) go(walk.k); else if (!typed) openPop(); }
 }
+const whenF = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const when = s => { if (!s) return ''; const d = new Date(s); return isNaN(d) ? '' : whenF.format(d); };
 const personColour = s => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return `hsl(${h % 360} 75% 72%)`; };
 const initials = n => n.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || '?';
 function showPeople() {
@@ -758,7 +821,7 @@ $('who').onsubmit = async e => {
 $('who-cancel').onclick = () => { $('start').hidden = true; };
 $('who-other').onclick = async () => { await flush(); me = null; disk.set('uid', null); disk.set('who', ''); $('b-who').textContent = ''; profile(); $('name').value = $('email').value = ''; $('name').focus(); };
 $('b-who').onclick = () => profile(!!me);
-function signedIn() { $('b-who').textContent = me.name; favsChanged(); }
+function signedIn() { $('b-who').innerHTML = `<i class="me" aria-hidden="true" style="background:${personColour(session)}">${esc(initials(me.name))}</i>${esc(me.name)}`; favsChanged(); }
 let favBusy = 0;
 const starred = t => !!(me && t && me.favs.some(x => key(x) === key(t)));
 function starBtn(t) {
@@ -842,10 +905,19 @@ function open(id, keep, routed) {  // keep: same frame again, leave the zoom and
 }
 const count = f => live(f).length;
 const hush = () => { if (!$('msg').dataset.stay) $('msg').hidden = true; };
+// One count of the top bar: the number checked, of how many, and a ring that fills as they get done.
+function tally(id, k, of, what, how) {
+  const t = $(id), C = 2 * Math.PI * 7, pc = of ? Math.round(100 * k / of) : 0;
+  t.querySelector('b').textContent = k.toLocaleString(); t.querySelector('.of').textContent = '/ ' + of.toLocaleString();
+  const arc = t.querySelector('.arc'); arc.style.strokeDasharray = `${C} ${C}`; arc.style.strokeDashoffset = of ? C * (1 - k / of) : C;
+  t.classList.toggle('full', of > 0 && k === of);
+  t.title = `${k.toLocaleString()} of ${of.toLocaleString()} ${what} checked (${k && pc === 0 ? 'under 1' : pc}%). ${how}`;
+}
 function progress() {
   const n = order.length; let d = 0, a = 0, c = 0;
   for (const id of order) { const f = frames.get(id); if (f.done) d++; for (const l of f.labels) if (keptL(f, l)) { a++; if (checked(f, l)) c++; } }
-  $('progress').textContent = `${c} of ${a} checked`; $('progress').title = `${d} of ${n} frames, ${c} of ${a} animals checked`; $('bar').firstElementChild.style.width = (a ? 100 * c / a : 0) + '%';
+  tally('t-anim', c, a, 'animals', 'An animal is checked when a reviewer said its label is right (Enter, a name, All are right), or marked its frame right while it was shown.');
+  tally('t-frame', d, n, 'frames', 'A frame is checked when a reviewer marked it right (Frame is right).');
 }
 function film() {
   const F = $('film'), on = cur ? cur.id : '';
@@ -1233,7 +1305,7 @@ function side() {
   $('logs').innerHTML = cur.logs && cur.logs.length ? `${esc(logsName || 'Logs')}: ` + cur.logs.map(x => `${x.taxon ? sci(x.taxon) : esc(x.name)} <span title="${esc(x.comment || '')}">(${Math.abs(x.dt) < 1 ? 'now' : Math.abs(x.dt) + ' s ' + (x.dt < 0 ? 'before' : 'after')})</span>`).join(', ') : '';
   const un = L.filter(l => !l.taxon).length, left = L.filter(l => !l.ok).length;
   $('b-walk').hidden = !L.length; $('b-walk').innerHTML = `${left && left < L.length ? `Go through the last ${left}` : `Go through all ${L.length}`} <kbd>S</kbd>`;
-  $('done').innerHTML = cur.done ? `Checked by ${esc(cur.by)}. Open it again` : `Frame is right${un ? ` (${un} unnamed)` : ''} <kbd>Enter</kbd>`;
+  $('done').innerHTML = cur.done ? `Checked by ${esc(cur.by)}${cur.at ? ', ' + esc(when(cur.at)) : ''}. Open it again` : `Frame is right${un ? ` (${un} unnamed)` : ''} <kbd>Enter</kbd>`;
   $('done').classList.toggle('go', !cur.done);
   $('b-vid').disabled = !cur.video; $('drop').hidden = !cur.new;
 }
@@ -1258,14 +1330,15 @@ function openPop() {
   const P = picks(); if (!P.length) return closePop();
   const { f, l } = P[0], many = P.length > 1, same = one(P), c = same ? common(l.taxon) : '', bulk = mode === 'tiles';
   const mates = !walk && !bulk && same && l.taxon ? live().filter(x => key(x.taxon) === key(l.taxon)) : [];
-  const src = many ? '' : [l.was === null ? 'Added by ' + (l.by || 'a reviewer') : 'Found by ' + l.made, l.was && l.log && key(l.taxon) === key(l.was.taxon) ? `name from the ${logsName || 'log'}` : (l.agent && (!l.was || !l.was.taxon || l.agent !== l.was.taxon.name) ? `agents: ${l.agent}` : ''), scored(l) ? `${scoreName} ${fmt(l.s)}` : '', l.why || '', l.was && l.by ? `last changed by ${l.by}` : ''].filter(Boolean).join(' · ');
+  const src = many ? '' : [l.was === null ? 'Added by ' + (l.by || 'a reviewer') : 'Found by ' + l.made, l.was && l.log && key(l.taxon) === key(l.was.taxon) ? `name from the ${logsName || 'log'}` : (l.agent && (!l.was || !l.was.taxon || l.agent !== l.was.taxon.name) ? `agents: ${l.agent}` : ''), scored(l) ? `${scoreName} ${fmt(l.s)}` : '', l.why || '', l.was && l.by ? `last changed by ${l.by}${l.at ? ', ' + when(l.at) : ''}` : (l.was === null && l.at ? when(l.at) : '')].filter(Boolean).join(' · ');
+  const histB = !many && l.rev ? `<button class="btn plain hist-b" id="p-hist" title="Every version of this label: who changed it and when">History</button>` : '';
   const off = many ? '' : l.removed ? `<div class="state">Removed${l.by ? ' by ' + esc(l.by) : ''}. <button class="btn" id="p-back">Put it back <kbd>X</kbd></button></div>`
     : belowCut(f, l) ? `<div class="state">Under the cut (${esc(scoreName)} ${fmt(l.s)}; the cut is ${fmt(cut)}), so not kept. <button class="btn" id="p-keep">Keep it <kbd>X</kbd></button></div>` : '';
   const nav = walk ? `<div class="wnav"><button class="btn" id="w-prev" aria-label="Back" title="Back (←)">←</button><span class="num">${walk.k + 1} of ${walk.items.length}</span><button class="btn" id="w-next" aria-label="Skip" title="Skip (→)">→</button><button class="btn plain" id="w-stop" style="margin-left:auto">${walk.kind === 'tiles' ? 'Back to tiles' : walk.kind === 'cut' ? 'Back to the cut' : 'Stop'} <kbd>Esc</kbd></button></div><div class="wbar"><div style="width:${100 * (walk.k + 1) / walk.items.length}%"></div></div>`
     : bulk ? `<div class="wnav"><span class="num">${P.length} selected</span><button class="btn plain" id="w-stop" style="margin-left:auto">Clear <kbd>Esc</kbd></button></div>` : '';
   pop.innerHTML = `${nav}<div id="close-up" ${many ? 'hidden' : ''}></div><div class="in">
     <div class="now"><div>${many ? `<b>${P.length} animals</b>${same ? ': ' + sci(l.taxon) : ''}` : `<b>${sci(l.taxon)}</b>`}${c ? ` <span class="src">${esc(c)}</span>` : ''}</div></div>
-    ${src ? `<div class="src">${esc(src)}</div>` : ''}${off}
+    ${src || histB ? `<div class="src">${esc(src)}${histB ? ' ' + histB : ''}</div><div class="hist" id="p-hist-list" hidden></div>` : ''}${off}
     ${walk || bulk ? `<button class="btn go" id="p-ok">${many ? 'These are right' : belowCut(f, l) ? 'Keep it' + (walk ? ', next' : '') : !l.taxon ? 'Leave it unnamed' + (walk ? ', next' : '') : 'Right' + (walk ? ', next' : '')} <kbd>Enter</kbd></button>` : ''}
     <div class="favs" id="pop-favs"></div>
     <input id="q" maxlength="200" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="hits" aria-label="Name" placeholder="${same && l.taxon ? 'Type to change the name' : 'Type a common or scientific name'}">
@@ -1284,6 +1357,7 @@ function openPop() {
   q.onkeydown = popKeys;
   $('p-del').onclick = remove;
   if ($('p-back')) $('p-back').onclick = () => flip(l, f);
+  if ($('p-hist')) $('p-hist').onclick = () => showHistory(f, l);
   if ($('p-keep')) $('p-keep').onclick = () => flip(l, f);
   $('p-un').onchange = e => { const P = picks(); P.forEach(p => p.l.unsure = e.target.checked); commit(framesOf(P)); };
   if ($('p-ok')) $('p-ok').onclick = right;
@@ -1296,6 +1370,30 @@ function openPop() {
   closeUp(f, l); search(''); placePop(); if (!TOUCH) q.focus({ preventScroll: true });
 }
 const framesOf = P => [...new Set(P.map(p => p.f))];
+// Every version of a label, oldest first (the agents' own as version 0), from the server's history of the review.
+async function showHistory(f, l) {
+  const box = $('p-hist-list'); if (!box) return;
+  if (!box.hidden) { box.hidden = true; placePop(); return; }
+  box.hidden = false; box.innerHTML = '<div class="v">Loading</div>'; placePop();
+  let vs;
+  try { vs = ((await get('/api/history/' + encodeURIComponent(f.id))).labels || {})[l.id] || []; }
+  catch { box.innerHTML = '<div class="v">Could not load the history.</div>'; return; }
+  if (picks()[0] && picks()[0].l !== l) return;
+  const now = state(l);
+  box.innerHTML = vs.length ? [...vs].reverse().map((v, k) => {
+    const st = v.state, same = state(Object.assign({}, l, st)) === now, name = st.taxon ? sci(st.taxon) : '<span class="v">no name</span>';
+    const what = v.rev === 0 ? `found by ${esc(v.by)}` : `${esc(v.by)}: ${esc((v.what || []).join(', '))}`;
+    return `<div><span class="v">v${v.rev}</span><span class="t">${what}${v.at ? ' · ' + esc(when(v.at)) : ''}<br>${name}${st.removed ? ' · removed' : ''}${v.why ? ' · from a file' : ''}</span>`
+      + (same ? (k === 0 ? '<span class="now-v">now</span>' : '') : `<button class="btn" data-v="${vs.length - 1 - k}" title="Make this version the current one (saved as a new change by you)">Restore</button>`) + '</div>';
+  }).join('') : '<div class="v">No changes saved yet.</div>';
+  placePop(); box.scrollIntoView({ block: 'nearest' });
+  box.querySelectorAll('button[data-v]').forEach(b => b.onclick = () => {
+    const v = vs[+b.dataset.v], st = v.state;
+    Object.assign(l, { box: st.box.slice(), taxon: st.taxon, note: st.note || '', unsure: !!st.unsure, removed: !!st.removed, ok: !!st.ok });
+    commit([f]); say(`Version ${v.rev} restored. The change is saved under your name, so the history keeps every version.`, 'Undo', doUndo);
+    if (!l.removed) openPop(); else deselect();
+  });
+}
 function closeUp(f, l) {
   const d = $('close-up'); if (!d || d.hidden) return;
   const W = d.clientWidth || 318, H = d.clientHeight || 150, bw = l.box[2] - l.box[0], bh = l.box[3] - l.box[1], s = Math.min(W / (bw * 1.5), H / (bh * 1.5), 5);
@@ -1595,7 +1693,68 @@ function pick(k, range, toggle) {
 }
 function picked() { if (tileSel.size) openPop(); else closePop(); retile(); }
 function clearTiles() { tileSel.clear(); picked(); }
+// Dragging across the tiles selects every tile the band touches: a plain drag replaces the selection, with Shift, Ctrl
+// or ⌘ held it adds to it. Near the top or bottom edge the tiles scroll. Touch keeps scrolling the page.
+let band = null, swallow = false;
+grid.addEventListener('pointerdown', e => {
+  band = null;
+  if (e.button !== 0 || e.pointerType === 'touch' || e.target.closest('button:not(.sq), a, input, select, label')) return;
+  const g = grid.getBoundingClientRect();
+  if (e.clientX >= g.left + grid.clientWidth || e.clientY >= g.top + grid.clientHeight) return;  // on a scrollbar
+  band = { id: e.pointerId, x0: e.clientX - g.left + grid.scrollLeft, y0: e.clientY - g.top + grid.scrollTop, cx: e.clientX, cy: e.clientY,
+           on: false, el: null, raf: 0, base: e.shiftKey || e.metaKey || e.ctrlKey ? new Set(tileSel) : new Set() };
+});
+grid.addEventListener('pointermove', e => {
+  if (!band || e.pointerId !== band.id) return;
+  if (!(e.buttons & 1)) { band = null; return; }  // released outside before it became a drag
+  band.cx = e.clientX; band.cy = e.clientY;
+  if (!band.on) {
+    const g = grid.getBoundingClientRect();
+    if (Math.hypot(e.clientX - g.left + grid.scrollLeft - band.x0, e.clientY - g.top + grid.scrollTop - band.y0) < 6) return;
+    band.on = true; try { grid.setPointerCapture(e.pointerId); } catch {} grid.classList.add('dragging'); getSelection().removeAllRanges();
+    band.el = document.createElement('div'); band.el.className = 'band'; grid.append(band.el);
+  }
+  sweep();
+  if (!band.raf) band.raf = requestAnimationFrame(edgeScroll);
+});
+grid.addEventListener('scroll', () => { if (band && band.on) sweep(); });
+function sweep() {  // the band from where the drag began to the pointer, and the tiles it touches
+  const g = grid.getBoundingClientRect(), x1 = band.cx - g.left + grid.scrollLeft, y1 = band.cy - g.top + grid.scrollTop;
+  const L = Math.min(band.x0, x1), T = Math.min(band.y0, y1), R = Math.max(band.x0, x1), B = Math.max(band.y0, y1);
+  Object.assign(band.el.style, { left: L + 'px', top: T + 'px', width: R - L + 'px', height: B - T + 'px' });
+  tileSel.clear(); band.base.forEach(k => tileSel.add(k));
+  for (const it of tileItems) {
+    const d = tileEls.get(it.k); if (!d || !d.isConnected || !labelOf(it.f, it.id)) continue;
+    const r = d.getBoundingClientRect(), x = r.left - g.left + grid.scrollLeft, y = r.top - g.top + grid.scrollTop;
+    if (x < R && x + r.width > L && y < B && y + r.height > T) tileSel.add(it.k);
+  }
+  for (const it of tileItems) {
+    const d = tileEls.get(it.k), s = tileSel.has(it.k);
+    if (d && d.classList.contains('sel') !== s) { d.classList.toggle('sel', s); d.querySelector('.sq').setAttribute('aria-checked', s); }
+  }
+  grid.classList.toggle('picking', tileSel.size > 0);
+}
+function edgeScroll() {
+  if (!band || !band.on) return;
+  band.raf = 0;
+  const g = grid.getBoundingClientRect(), m = 40, over = band.cy < g.top + m ? band.cy - g.top - m : band.cy > g.bottom - m ? band.cy - g.bottom + m : 0;
+  if (!over) return;
+  const top = grid.scrollTop; grid.scrollTop += Math.sign(over) * Math.min(28, Math.ceil(Math.abs(over) / 3));
+  if (grid.scrollTop !== top) band.raf = requestAnimationFrame(edgeScroll);
+}
+function endBand(e) {
+  if (!band || e.pointerId !== band.id) return;
+  const b = band; band = null;
+  if (b.raf) cancelAnimationFrame(b.raf);
+  if (!b.on) return;
+  b.el.remove(); grid.classList.remove('dragging');
+  swallow = true; setTimeout(() => { swallow = false; });  // the click that ends a drag opens nothing
+  picked();
+}
+grid.addEventListener('pointerup', endBand);
+grid.addEventListener('pointercancel', endBand);
 grid.addEventListener('click', e => {
+  if (swallow) return;
   const d = e.target.closest('.tile'); if (!d) return;
   if (e.target.closest('.sq') || e.shiftKey || e.metaKey || e.ctrlKey) return pick(d.dataset.k, e.shiftKey);
   openTile(d.dataset.k);
@@ -1665,7 +1824,7 @@ function drawCutbox() {  // the header: a chip when the cut is fixed, − cut + 
   const B = $('cutbox'); B.hidden = cut === null;
   if (cut === null) return;
   if (cutMode !== 'tune') {
-    B.innerHTML = `<span class="chip" title="Labels with a ${esc(scoreName)} under ${fmt(cut)} are not shown, unless a reviewer checked them. The cut was set when the review was started.">${esc(scoreName)} ≥ ${fmt(cut)}</span>`;
+    B.innerHTML = `<span class="chip" title="Labels with ${/^[aeiou]/i.test(scoreName) ? 'an' : 'a'} ${esc(scoreName)} under ${fmt(cut)} are not shown, unless a reviewer checked them. The cut was set when the review was started.">${esc(scoreName)} ≥ ${fmt(cut)}</span>`;
     return;
   }
   if (!$('h-v')) {
@@ -1693,68 +1852,7 @@ async function sendCut() {  // the cut, once a slider drag or a run of key press
   try { cutSending = post('/api/cut', { uid: me.uid, session, cut: c }); await cutSending; cutSending = null; }
   catch (e) {
     cutSending = null;
-// Dragging across the tiles selects every tile the band touches: a plain drag replaces the selection, with Shift, Ctrl
-// or ⌘ held it adds to it. Near the top or bottom edge the tiles scroll. Touch keeps scrolling the page.
-let band = null, swallow = false;
-grid.addEventListener('pointerdown', e => {
-  band = null;
-  if (e.button !== 0 || e.pointerType === 'touch' || e.target.closest('button:not(.sq), a, input, select, label')) return;
-  const g = grid.getBoundingClientRect();
-  if (e.clientX >= g.left + grid.clientWidth || e.clientY >= g.top + grid.clientHeight) return;  // on a scrollbar
-  band = { id: e.pointerId, x0: e.clientX - g.left + grid.scrollLeft, y0: e.clientY - g.top + grid.scrollTop, cx: e.clientX, cy: e.clientY,
-           on: false, el: null, raf: 0, base: e.shiftKey || e.metaKey || e.ctrlKey ? new Set(tileSel) : new Set() };
-});
-grid.addEventListener('pointermove', e => {
-  if (!band || e.pointerId !== band.id) return;
-  if (!(e.buttons & 1)) { band = null; return; }  // released outside before it became a drag
-  band.cx = e.clientX; band.cy = e.clientY;
-  if (!band.on) {
-    const g = grid.getBoundingClientRect();
-    if (Math.hypot(e.clientX - g.left + grid.scrollLeft - band.x0, e.clientY - g.top + grid.scrollTop - band.y0) < 6) return;
-    band.on = true; try { grid.setPointerCapture(e.pointerId); } catch {} grid.classList.add('dragging'); getSelection().removeAllRanges();
-    band.el = document.createElement('div'); band.el.className = 'band'; grid.append(band.el);
-  }
-  sweep();
-  if (!band.raf) band.raf = requestAnimationFrame(edgeScroll);
-});
-grid.addEventListener('scroll', () => { if (band && band.on) sweep(); });
-function sweep() {  // the band from where the drag began to the pointer, and the tiles it touches
-  const g = grid.getBoundingClientRect(), x1 = band.cx - g.left + grid.scrollLeft, y1 = band.cy - g.top + grid.scrollTop;
-  const L = Math.min(band.x0, x1), T = Math.min(band.y0, y1), R = Math.max(band.x0, x1), B = Math.max(band.y0, y1);
-  Object.assign(band.el.style, { left: L + 'px', top: T + 'px', width: R - L + 'px', height: B - T + 'px' });
-  tileSel.clear(); band.base.forEach(k => tileSel.add(k));
-  for (const it of tileItems) {
-    const d = tileEls.get(it.k); if (!d || !d.isConnected || !labelOf(it.f, it.id)) continue;
-    const r = d.getBoundingClientRect(), x = r.left - g.left + grid.scrollLeft, y = r.top - g.top + grid.scrollTop;
-    if (x < R && x + r.width > L && y < B && y + r.height > T) tileSel.add(it.k);
-  }
-  for (const it of tileItems) {
-    const d = tileEls.get(it.k), s = tileSel.has(it.k);
-    if (d && d.classList.contains('sel') !== s) { d.classList.toggle('sel', s); d.querySelector('.sq').setAttribute('aria-checked', s); }
-  }
-  grid.classList.toggle('picking', tileSel.size > 0);
-}
-function edgeScroll() {
-  if (!band || !band.on) return;
-  band.raf = 0;
-  const g = grid.getBoundingClientRect(), m = 40, over = band.cy < g.top + m ? band.cy - g.top - m : band.cy > g.bottom - m ? band.cy - g.bottom + m : 0;
-  if (!over) return;
-  const top = grid.scrollTop; grid.scrollTop += Math.sign(over) * Math.min(28, Math.ceil(Math.abs(over) / 3));
-  if (grid.scrollTop !== top) band.raf = requestAnimationFrame(edgeScroll);
-}
-function endBand(e) {
-  if (!band || e.pointerId !== band.id) return;
-  const b = band; band = null;
-  if (b.raf) cancelAnimationFrame(b.raf);
-  if (!b.on) return;
-  b.el.remove(); grid.classList.remove('dragging');
-  swallow = true; setTimeout(() => { swallow = false; });  // the click that ends a drag opens nothing
-  picked();
-}
-grid.addEventListener('pointerup', endBand);
-grid.addEventListener('pointercancel', endBand);
     if (e.status === 401) return signedOut();
-  if (swallow) return;
     if (e.status === 400 || e.status === 403) { load(await get('/api/all')); setupCut(); refresh(); return say('The cut was not saved: ' + esc(e.message) + '.'); }
     if (cut === c) { cutPending = true; cutTimer = setTimeout(sendCut, 4000); }
     status('Cut not saved', true);
@@ -2028,7 +2126,18 @@ $('done').onclick = () => cur.done ? reopen() : finish();
 $('prev').onclick = () => step(-1); $('next').onclick = () => step(1);
 $('b-walk').onclick = () => startWalk();
 $('b-names').setAttribute('aria-pressed', allNames); $('b-lit').setAttribute('aria-pressed', lit);
-addEventListener('click', e => { const d = $('export'); if (d.open && !e.target.closest('#export')) d.open = false; });
+addEventListener('click', e => { for (const d of document.querySelectorAll('details.dd')) if (d.open && !e.target.closest('#' + d.id)) d.open = false; });
+// A menu opens under its button and is moved left or right, and given a scroll bar, so all of it stays in the window.
+function fitMenu(d) {
+  const m = d.querySelector('.menu');
+  m.style.left = 'auto'; m.style.right = '0'; m.style.maxHeight = '';  // first under the button's right edge, which is on screen, so the page never widens
+  const r = d.getBoundingClientRect(), vw = document.documentElement.clientWidth, w = Math.min(m.offsetWidth, vw - 16);
+  m.style.right = 'auto'; m.style.left = Math.min(Math.max(r.left, 8), vw - 8 - w) - r.left + 'px';
+  m.style.maxHeight = Math.max(160, innerHeight - m.getBoundingClientRect().top - 8) + 'px';
+}
+for (const d of document.querySelectorAll('details.dd')) d.addEventListener('toggle', () => { if (d.open) { document.querySelectorAll('details.dd').forEach(o => { if (o !== d) o.open = false; }); fitMenu(d); } });
+addEventListener('resize', () => document.querySelectorAll('details.dd[open]').forEach(fitMenu));
+
 addEventListener('keydown', e => {
   if (!cur || !$('start').hidden || (e.target.matches('input, select, textarea') && e.target.type !== 'checkbox' && e.target.type !== 'range')) return;
   const mod = e.metaKey || e.ctrlKey, inBtn = e.target.closest('button, a, summary');
