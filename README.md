@@ -87,7 +87,8 @@ There are three ways through them.
   without deciding. After the last one, Enter marks the frame right and opens the next.
 - **A name at a time.** `T` shows tiles of every animal with one name, from all frames. A click opens the animal in its
   frame with its name box; Enter goes on to the next tile and Esc returns to the same place in the tiles. Tick tiles
-  (Shift for a range) to name, remove or check many at once.
+  (Shift for a range), or drag across them (with Shift, Ctrl or ⌘ to add to the selection), to name, remove or check
+  many at once.
 - **The cut** (with `--tune`). `C` shows the scores of all masks as a histogram and the masks scored just under and at
   or just over the cut, side by side. Drag in the histogram, use the slider, or press `J` / `K` (with Shift: 5) to move
   the cut. If the masks just under the cut are animals, lower it; if those over it are not, raise it. ✓ on a tile keeps
@@ -151,6 +152,13 @@ Changes show up in every open page within about a second; initials at the top sa
 the animal someone else has open. Labels are saved one by one, so two people collide only when they change the same
 animal at the same moment, and the second is then shown the first one's version. Every save is also written to
 `edits/history.jsonl` with who made it.
+
+Anyone may change an animal someone else has already labelled; nothing is overwritten. Each animal says who changed it
+last and when, and its **History** lists every version, the agents' own first, with who made each and when. **Restore**
+brings an earlier version back as a new change, so the history keeps them all. **Activity** (top bar, or `/activity`)
+shows who has joined, how many changes each person made and of what kind (checked, named, boxes moved, added, removed,
+frames marked right), their first and last change, the changes per day, and every change in turn with a link to its
+frame. **Export → Every change (CSV)** lists every change.
 
 There is no password: anyone who can open the page can edit, and the name a reviewer gives is taken as given. Keep the
 server on a private network. An email, when a reviewer gives one, brings their stars back on another computer; it stays

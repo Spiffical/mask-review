@@ -1,0 +1,221 @@
+"""Who did what, and when: the review's history (edits/history.jsonl) read back as one entry per change of a label, with the
+person who made it, the time, and what it changed. The activity page and each label's history come from here; nothing new
+is stored, since every save has always been written to the history with its author. Standard library only.
+"""
+from __future__ import annotations
+
+import collections
+import csv
+import io
+import json
+import threading
+from pathlib import Path
+
+FIELDS = ("box", "taxon", "note", "unsure", "removed", "ok")
+RECENT = 600  # changes listed on the activity page, newest first
+
+
+def start(lab):
+    """A label as the agents left it."""
+    return dict(box=lab["box"], taxon=lab.get("taxon"), note="", unsure=False, removed=False, ok=False)
+
+
+def named(t):
+    return (t.get("id"), t.get("name")) if t else None
+
+
+def changed(prev, new):
+    """What one change did, as short words: prev is the label before it (None: a box a reviewer drew)."""
+    if prev is None:
+        return ["added"] + (["removed"] if new.get("removed") else [])
+    out = []
+    if bool(new.get("removed")) != bool(prev.get("removed")):
+        out.append("removed" if new.get("removed") else "put back")
+    a, b = named(new.get("taxon")), named(prev.get("taxon"))
+    if a != b:
+        out.append("name cleared" if a is None else "renamed" if b else "named")
+    if any(abs(float(x) - float(y)) >= 0.5 for x, y in zip(new.get("box") or [], prev.get("box") or [])):
+        out.append("box moved")
+    if bool(new.get("ok")) != bool(prev.get("ok")):
+        out.append("checked" if new.get("ok") else "unchecked")
+    if bool(new.get("unsure")) != bool(prev.get("unsure")):
+        out.append("not sure" if new.get("unsure") else "sure again")
+    if (new.get("note") or "") != (prev.get("note") or ""):
+        out.append("note")
+    return out or ["saved again"]
+
+
+class History:
+    """The history file, read as it grows (only the new lines on each call)."""
+
+    def __init__(self, path: Path):
+        self.path, self.pos, self.lines = Path(path), 0, []
+        self.lock = threading.Lock()
+        self._made = None
+
+    def read(self):
+        with self.lock:
+            size = self.path.stat().st_size if self.path.exists() else 0
+            if size < self.pos:  # replaced by a shorter file: read it again
+                self.pos, self.lines, self._made = 0, [], None
+            if size > self.pos:
+                with open(self.path, "rb") as f:
+                    f.seek(self.pos)
+                    data = f.read(size - self.pos)
+                end = data.rfind(b"\n") + 1  # whole lines only; a line being written is read next time
+                for line in data[:end].splitlines():
+                    try:
+                        d = json.loads(line)
+                    except ValueError:
+                        continue
+                    if isinstance(d, dict):
+                        self.lines.append(d)
+                self.pos += end
+            return self.lines
+
+    def changes(self, store):
+        """(label changes, frame marks), oldest first, worked out once per new line. A label change: frame, id, rev, at,
+        by, user, state (the label after it), what (changed()), and why when it came from a loaded decisions file."""
+        lines = self.read()
+        with self.lock:
+            if self._made and self._made[0] == len(lines):
+                return self._made[1], self._made[2]
+            last, revs, marks, bases = {}, [], [], {}
+            for d in lines:
+                fr = d.get("frame")
+                if not isinstance(fr, str):
+                    continue
+                labs = d.get("labels")
+                if isinstance(labs, list):  # written before labels had their own revisions
+                    labs = {x["id"]: x for x in labs if isinstance(x, dict) and isinstance(x.get("id"), str)}
+                if isinstance(labs, dict) and labs:
+                    if fr not in bases:
+                        try:
+                            bases[fr] = {lab["id"]: start(lab) for lab in store.base(fr)["labels"]} if store.exists(fr) else {}
+                        except (OSError, ValueError, KeyError):
+                            bases[fr] = {}
+                    for i, x in labs.items():
+                        if not isinstance(x, dict):
+                            continue
+                        state = {k: x.get(k) for k in FIELDS}
+                        prev = last.get((fr, i), bases[fr].get(i))
+                        r = dict(frame=fr, id=i, rev=x.get("rev"), at=x.get("at") or d.get("at"), by=x.get("by") or d.get("by") or "",
+                                 user=x.get("user") or d.get("user"), state=state, what=changed(prev, state))
+                        if d.get("why"):
+                            r["why"] = d["why"]
+                        revs.append(r)
+                        last[(fr, i)] = state
+                if isinstance(d.get("done"), bool):
+                    marks.append(dict(frame=fr, done=d["done"], at=d.get("at"), by=d.get("by") or "", user=d.get("user")))
+            self._made = (len(lines), revs, marks)
+            return revs, marks
+
+
+def who(users, uid, by):
+    """A person's key and name: their profile when the change names one, else the name the change was saved under."""
+    if isinstance(uid, str) and uid in users:
+        return uid, users[uid]["name"]
+    return "name:" + (by or "?"), by or "someone"
+
+
+def label_history(store, history, fr):
+    """Each label of a frame that someone changed: its versions, the agents' first (rev 0), then every change."""
+    revs, marks = history.changes(store)
+    users = store.users()
+    out = collections.defaultdict(list)
+    base = {lab["id"]: lab for lab in store.base(fr)["labels"]} if store.exists(fr) else {}
+    for r in revs:
+        if r["frame"] != fr:
+            continue
+        if r["id"] not in out and r["id"] in base:
+            lab = base[r["id"]]
+            out[r["id"]].append(dict(rev=0, at=None, by=lab.get("made") or "the agents", state=start(lab), what=["found"]))
+        out[r["id"]].append(dict(rev=r["rev"], at=r["at"], by=who(users, r["user"], r["by"])[1], state=r["state"],
+                                 what=r["what"], **({"why": r["why"]} if "why" in r else {})))
+    return dict(frame=fr, labels=out, marks=[dict(done=m["done"], at=m["at"], by=who(users, m["user"], m["by"])[1])
+                                             for m in marks if m["frame"] == fr])
+
+
+def summary(store, history):
+    """Everyone with a profile and everything they did: per person, counts by kind, first and last change; every change and
+    frame mark as [time, person] for the page's charts; the latest changes in full."""
+    revs, marks = history.changes(store)
+    users = store.users()
+    people, index = [], {}
+
+    def person(uid, by):
+        k, name = who(users, uid, by)
+        if k not in index:
+            u = users.get(k) or {}
+            index[k] = len(people)
+            people.append(dict(name=name, joined=u.get("made"), changes=0, kinds=collections.Counter(), labels=set(), frames=set(),
+                               marked=0, reopened=0, loaded=0, first=None, last=None))
+        return index[k]
+
+    for uid in sorted(users, key=lambda k: users[k].get("made") or ""):
+        person(uid, users[uid]["name"])
+    events = []
+    for r in revs:
+        k = person(r["user"], r["by"])
+        p = people[k]
+        p["changes"] += 1
+        p["kinds"].update(r["what"])
+        p["labels"].add((r["frame"], r["id"]))
+        p["frames"].add(r["frame"])
+        if "why" in r:
+            p["loaded"] += 1
+        p["first"] = min(filter(None, (p["first"], r["at"])), default=None)
+        p["last"] = max(filter(None, (p["last"], r["at"])), default=None)
+        events.append([r["at"], k, 0])
+    for m in marks:
+        k = person(m["user"], m["by"])
+        p = people[k]
+        p["marked" if m["done"] else "reopened"] += 1
+        p["frames"].add(m["frame"])
+        p["first"] = min(filter(None, (p["first"], m["at"])), default=None)
+        p["last"] = max(filter(None, (p["last"], m["at"])), default=None)
+        events.append([m["at"], k, 1])
+    for p in people:
+        p.update(kinds=dict(p["kinds"]), labels=len(p["labels"]), frames=len(p["frames"]))
+    recent = []
+    for r in reversed(revs[-RECENT:]):
+        t = r["state"].get("taxon") or {}
+        recent.append(dict(at=r["at"], who=index[who(users, r["user"], r["by"])[0]], frame=r["frame"], id=r["id"], rev=r["rev"],
+                           what=r["what"], name=t.get("name"), removed=bool(r["state"].get("removed")),
+                           **({"why": r["why"]} if "why" in r else {})))
+    times = [e[0] for e in events if e[0]]
+    return dict(title=store.index.get("title", "Mask review"), people=people, events=[e for e in events if e[0]], recent=recent,
+                changes=len(revs), labels=len({(r["frame"], r["id"]) for r in revs}), **progress(store),
+                first=min(times, default=None), last=max(times, default=None))
+
+
+def progress(store):
+    """The review page's own counts, by the same rule: animals checked of those it shows (a label under the cut or
+    removed is not one), and frames marked right of all frames."""
+    from .store import checked, kept  # here: the store imports this module
+    animals = done = frames = marked = 0
+    for x in store.listed():
+        f = store.merged(x["id"])
+        frames += 1
+        marked += bool(f["done"])
+        for lab in f["labels"]:
+            if kept(f, lab, store.cut):
+                animals += 1
+                done += checked(f, lab)
+    return dict(animals=animals, checked=done, frames=frames, marked=marked)
+
+
+def export_csv(store, history):
+    """Every change of every label, oldest first: when, who, which label, what it changed, and the label after it."""
+    revs, _ = history.changes(store)
+    users = store.users()
+    out = io.StringIO()
+    w = csv.writer(out)
+    w.writerow(["time_utc", "person", "frame", "label", "revision", "what_changed", "scientific_name", "aphia_id", "removed", "checked",
+                "not_sure", "note", "x0", "y0", "x1", "y1", "from_file"])
+    for r in revs:
+        s, t = r["state"], r["state"].get("taxon") or {}
+        w.writerow([r["at"] or "", who(users, r["user"], r["by"])[1], r["frame"], r["id"], r["rev"], " + ".join(r["what"]),
+                    t.get("name", ""), t.get("id") or "", "yes" if s.get("removed") else "", "yes" if s.get("ok") else "",
+                    "yes" if s.get("unsure") else "", s.get("note") or "", *(s.get("box") or ["", "", "", ""]), r.get("why", "")])
+    return out.getvalue().encode()

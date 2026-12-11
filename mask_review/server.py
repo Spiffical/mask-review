@@ -3,7 +3,8 @@
     mask-review serve BUNDLE [--cut N | --tune] [--port 8780] [--bind 127.0.0.1] [--edits DIR]
 
 The bundle's frames are never changed. The reviewers' version of a frame is edits/<frame>.json, and every save is also
-appended to edits/history.jsonl with who sent it, so nothing is lost. Several people can work at once: labels are saved
+appended to edits/history.jsonl with who sent it, so nothing is lost: /activity shows it per person, /api/history/<frame>
+per label, and /export/activity.csv lists every change. Several people can work at once: labels are saved
 one by one, each with its own revision, and every page asks /api/sync for the others' changes about once a second.
 People have a profile (a name, and an email if they give one, in edits/users.json); an email never leaves that file.
 """
@@ -17,6 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+from . import activity
 from .store import ID, Refused, Store, Unknown
 
 MAX_BODY = 4 * 1024 * 1024
@@ -27,6 +29,7 @@ CROP = re.compile(rf"/crop/({ID})/(m\d{{1,7}})\.jpg")
 VIDEO = re.compile(rf"/video/({ID})\.mp4")
 RANGE = re.compile(r"bytes=(\d*)-(\d*)")
 DROP = re.compile(rf"/api/new/({ID})")
+HISTORY = re.compile(rf"/api/history/({ID})")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -101,12 +104,21 @@ class Handler(BaseHTTPRequestHandler):
         path, q = url.path, parse_qs(url.query)
         s = self.store
         fr, file, crop, video = FRAME.fullmatch(path), FILE.fullmatch(path), CROP.fullmatch(path), VIDEO.fullmatch(path)
+        hist = HISTORY.fullmatch(path)
         stem = s.index.get("title") or "labels"
         stem = re.sub(r"[^A-Za-z0-9_-]+", "_", stem).strip("_")[:60] or "labels"
         if path in ("/", "/index.html"):
             self.reply(200, s.page_path.read_bytes(), "text/html; charset=utf-8")
         elif path == "/api/all":
             self.reply(200, s.everything())
+        elif path in ("/activity", "/activity.html"):
+            self.reply(200, (s.page_path.parent / "activity.html").read_bytes(), "text/html; charset=utf-8")
+        elif path == "/api/activity":
+            self.reply(200, activity.summary(s, s.history))
+        elif hist and s.exists(hist[1]):
+            self.reply(200, activity.label_history(s, s.history, hist[1]))
+        elif path == "/export/activity.csv":
+            self.reply(200, activity.export_csv(s, s.history), "text/csv; charset=utf-8", name=f"{stem}_activity.csv")
         elif path == "/taxa.json":
             self.reply(200, s.taxa_path.read_bytes() if s.taxa_path.exists() else b'{"taxa": [], "above": {}, "classes": {}}')
         elif path in ("/export/labels.csv", "/labels.csv"):
