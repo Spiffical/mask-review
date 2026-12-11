@@ -87,7 +87,8 @@ There are three ways through them.
   without deciding. After the last one, Enter marks the frame right and opens the next.
 - **A name at a time.** `T` shows tiles of every animal with one name, from all frames. A click opens the animal in its
   frame with its name box; Enter goes on to the next tile and Esc returns to the same place in the tiles. Tick tiles
-  (Shift for a range) to name, remove or check many at once.
+  (Shift for a range), or drag across them (with Shift, Ctrl or ⌘ to add to the selection), to name, remove or check
+  many at once.
 - **The cut** (with `--tune`). `C` shows the scores of all masks as a histogram and the masks scored just under and at
   or just over the cut, side by side. Drag in the histogram, use the slider, or press `J` / `K` (with Shift: 5) to move
   the cut. If the masks just under the cut are animals, lower it; if those over it are not, raise it. ✓ on a tile keeps

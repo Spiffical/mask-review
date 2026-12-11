@@ -163,7 +163,9 @@ header .btn { padding: 5px 9px; }
 .hit { display: flex; align-items: center; border-radius: 6px; }
 .hit.on, .hit:hover { background: var(--raise); }
 .hit .pick { flex: 1 1 0; min-width: 0; border: 0; background: none; text-align: left; padding: 5px 8px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; }
-#hits .why { color: var(--muted); font-size: 0.8rem; white-space: nowrap; }
+.hit .pick > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+#hits .why { color: var(--muted); font-size: 0.8rem; white-space: nowrap; max-width: 12em; overflow: hidden; text-overflow: ellipsis; }
+#hits .why.long { grid-column: 1 / -1; grid-row: 2; max-width: none; white-space: normal; }
 #hits .sub { grid-column: 1 / -1; color: var(--muted); font-size: 0.8rem; }
 #hits .none { color: var(--muted); font-size: 0.85rem; padding: 4px 8px; }
 #pop .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -226,7 +228,9 @@ aside .foot { border-top: 1px solid var(--line); }
 .thead select, .thead input[type="range"] { accent-color: var(--accent); }
 .thead select { background: var(--raise); border: 1px solid var(--line); border-radius: 7px; color: inherit; font: inherit; padding: 6px 8px; min-height: 36px; max-width: 10em; }
 #t-size { width: 96px; }
-#grid { overflow: auto; padding: 0 14px 40px; }
+#grid { overflow: auto; padding: 0 14px 40px; position: relative; }
+#grid.dragging { user-select: none; -webkit-user-select: none; cursor: crosshair; }
+#grid .band { position: absolute; z-index: 3; border: 1.5px solid var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); border-radius: 3px; pointer-events: none; }
 #grid .none { color: var(--muted); padding: 42px 4px 0; margin: 0; }
 .tg { padding: 12px 0 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--tile, 168px), 100%), 1fr)); gap: 8px; grid-auto-rows: max-content; align-content: start; }
 .tg[data-head] { padding-top: 4px; }
@@ -453,7 +457,7 @@ aside .foot { border-top: 1px solid var(--line); }
     <ul id="start-how">
       <li><b>Go through a frame:</b> press <kbd>S</kbd>. Each animal comes up in turn; Enter if it is right, a number key or a typed name if not, Delete if it isn’t an animal.</li>
       <li><b>Remove a wrong label:</b> point at it and click its ✕ (or press <kbd>X</kbd>).</li>
-      <li><b>Go through one kind:</b> press <kbd>T</kbd> for tiles of every animal with the same name. Click one to see it in its frame; Esc brings you back to the same place.</li>
+      <li><b>Go through one kind:</b> press <kbd>T</kbd> for tiles of every animal with the same name. Click one to see it in its frame; Esc brings you back to the same place. Drag across tiles to select several and name or check them together.</li>
       <li id="start-cut" hidden><b>Choose the cut:</b> press <kbd>C</kbd> for the scores of all labels and the ones nearest the cut; <kbd>J</kbd> and <kbd>K</kbd> move it.</li>
       <li><b>Star the names you use most</b> (☆). They get the number keys 1 to 9.</li>
       <li><b>Fix a box</b> by dragging its corners. <kbd>B</kbd> adds a missing animal.</li>
@@ -1346,7 +1350,8 @@ function suggest() {  // before anything is typed: last name, the frames' names,
   const add = (t, why) => { if (t && !seen.has(key(t))) { seen.add(key(t)); out.push({ t, why }); } };
   if (P[0] && P[0].l.was === null) add(lastTaxon, 'last used');
   for (const f of framesOf(P).slice(0, 6)) {
-    (f.logs || []).forEach(x => add(x.taxon, logsName ? logsName + ' log' : 'log'));
+    // a one-word logs name ("Dive") makes "Dive log"; a longer one ("Animals seen without a mask") stands as it is
+    (f.logs || []).forEach(x => add(x.taxon, !logsName ? 'log' : logsName.trim().includes(' ') ? logsName : logsName + ' log'));
     (f.names || []).forEach(t => add(t, 'in this clip'));
     if (mode === 'frame') live(f).forEach(l => add(l.taxon, 'in this frame'));
   }
@@ -1405,7 +1410,9 @@ function showHits(s, foot) {
   hits.forEach(h => {
     const t = h.t, full = byId.get(t.id) || t;
     const sub = [full.common && full.common.slice(0, 2).join(', '), full.aka && full.aka.length && s && full.aka.find(a => a.toLowerCase().includes(s.toLowerCase())) ? 'formerly ' + full.aka.find(a => a.toLowerCase().includes(s.toLowerCase())) : '', t.rank, full.up && full.up.slice(-1)[0]].filter(Boolean).join(' · ');
-    row(t, `<span>${sci(t)}</span><span class="why">${esc(h.why || '')}</span>${sub ? `<span class="sub">${esc(sub)}</span>` : ''}`).append(starBtn(t));
+    // a why longer than a short tag ("recent", "Dive log") gets a line of its own under the name
+    const why = h.why || '', long = why.length > 18;
+    row(t, `<span>${sci(t)}</span><span class="why${long ? ' long' : ''}" title="${esc(why)}">${esc(why)}</span>${sub ? `<span class="sub">${esc(sub)}</span>` : ''}`).append(starBtn(t));
   });
   if (s && !foot) {
     const t = { id: null, name: s, rank: '' };
@@ -1531,7 +1538,7 @@ function paintTile(it) {
   const st = (l.unsure ? '<span title="Not sure of the name">?</span>' : '') + (l.note ? `<span title="${esc(l.note)}">note</span>` : '') + (checked(f, l) && !l.removed ? '<span class="ok" title="Checked">✓</span>' : '');
   const S = d.querySelector('.st'); if (S.innerHTML !== st) S.innerHTML = st;
   d.querySelector('.cap').innerHTML = l.removed ? 'removed' : belowCut(f, l) ? 'under the cut' : out || moved ? 'now ' + (l.taxon ? sci(l.taxon) : 'without a name') : tileKey === '*' || allNames ? sci(l.taxon) : '';
-  d.title = `${l.taxon ? l.taxon.name : 'Needs a name'} · frame ${f.id} · ${f.time}${f.depth != null ? ` · ${Math.round(f.depth)} m` : ''}${l.by ? ' · last changed by ' + l.by : ''}`;
+  d.title = `${l.taxon ? l.taxon.name : 'Needs a name'} · frame ${f.id}${f.time ? ' · ' + f.time : ''}${f.depth != null ? ` · ${Math.round(f.depth)} m` : ''}${l.by ? ' · last changed by ' + l.by + (l.at ? ', ' + when(l.at) : '') : ''}`;
   d.setAttribute('aria-label', d.title);
 }
 function retile() {  // bring the tiles up to date where they are; none move until the name is picked again
@@ -1686,7 +1693,68 @@ async function sendCut() {  // the cut, once a slider drag or a run of key press
   try { cutSending = post('/api/cut', { uid: me.uid, session, cut: c }); await cutSending; cutSending = null; }
   catch (e) {
     cutSending = null;
+// Dragging across the tiles selects every tile the band touches: a plain drag replaces the selection, with Shift, Ctrl
+// or ⌘ held it adds to it. Near the top or bottom edge the tiles scroll. Touch keeps scrolling the page.
+let band = null, swallow = false;
+grid.addEventListener('pointerdown', e => {
+  band = null;
+  if (e.button !== 0 || e.pointerType === 'touch' || e.target.closest('button:not(.sq), a, input, select, label')) return;
+  const g = grid.getBoundingClientRect();
+  if (e.clientX >= g.left + grid.clientWidth || e.clientY >= g.top + grid.clientHeight) return;  // on a scrollbar
+  band = { id: e.pointerId, x0: e.clientX - g.left + grid.scrollLeft, y0: e.clientY - g.top + grid.scrollTop, cx: e.clientX, cy: e.clientY,
+           on: false, el: null, raf: 0, base: e.shiftKey || e.metaKey || e.ctrlKey ? new Set(tileSel) : new Set() };
+});
+grid.addEventListener('pointermove', e => {
+  if (!band || e.pointerId !== band.id) return;
+  if (!(e.buttons & 1)) { band = null; return; }  // released outside before it became a drag
+  band.cx = e.clientX; band.cy = e.clientY;
+  if (!band.on) {
+    const g = grid.getBoundingClientRect();
+    if (Math.hypot(e.clientX - g.left + grid.scrollLeft - band.x0, e.clientY - g.top + grid.scrollTop - band.y0) < 6) return;
+    band.on = true; try { grid.setPointerCapture(e.pointerId); } catch {} grid.classList.add('dragging'); getSelection().removeAllRanges();
+    band.el = document.createElement('div'); band.el.className = 'band'; grid.append(band.el);
+  }
+  sweep();
+  if (!band.raf) band.raf = requestAnimationFrame(edgeScroll);
+});
+grid.addEventListener('scroll', () => { if (band && band.on) sweep(); });
+function sweep() {  // the band from where the drag began to the pointer, and the tiles it touches
+  const g = grid.getBoundingClientRect(), x1 = band.cx - g.left + grid.scrollLeft, y1 = band.cy - g.top + grid.scrollTop;
+  const L = Math.min(band.x0, x1), T = Math.min(band.y0, y1), R = Math.max(band.x0, x1), B = Math.max(band.y0, y1);
+  Object.assign(band.el.style, { left: L + 'px', top: T + 'px', width: R - L + 'px', height: B - T + 'px' });
+  tileSel.clear(); band.base.forEach(k => tileSel.add(k));
+  for (const it of tileItems) {
+    const d = tileEls.get(it.k); if (!d || !d.isConnected || !labelOf(it.f, it.id)) continue;
+    const r = d.getBoundingClientRect(), x = r.left - g.left + grid.scrollLeft, y = r.top - g.top + grid.scrollTop;
+    if (x < R && x + r.width > L && y < B && y + r.height > T) tileSel.add(it.k);
+  }
+  for (const it of tileItems) {
+    const d = tileEls.get(it.k), s = tileSel.has(it.k);
+    if (d && d.classList.contains('sel') !== s) { d.classList.toggle('sel', s); d.querySelector('.sq').setAttribute('aria-checked', s); }
+  }
+  grid.classList.toggle('picking', tileSel.size > 0);
+}
+function edgeScroll() {
+  if (!band || !band.on) return;
+  band.raf = 0;
+  const g = grid.getBoundingClientRect(), m = 40, over = band.cy < g.top + m ? band.cy - g.top - m : band.cy > g.bottom - m ? band.cy - g.bottom + m : 0;
+  if (!over) return;
+  const top = grid.scrollTop; grid.scrollTop += Math.sign(over) * Math.min(28, Math.ceil(Math.abs(over) / 3));
+  if (grid.scrollTop !== top) band.raf = requestAnimationFrame(edgeScroll);
+}
+function endBand(e) {
+  if (!band || e.pointerId !== band.id) return;
+  const b = band; band = null;
+  if (b.raf) cancelAnimationFrame(b.raf);
+  if (!b.on) return;
+  b.el.remove(); grid.classList.remove('dragging');
+  swallow = true; setTimeout(() => { swallow = false; });  // the click that ends a drag opens nothing
+  picked();
+}
+grid.addEventListener('pointerup', endBand);
+grid.addEventListener('pointercancel', endBand);
     if (e.status === 401) return signedOut();
+  if (swallow) return;
     if (e.status === 400 || e.status === 403) { load(await get('/api/all')); setupCut(); refresh(); return say('The cut was not saved: ' + esc(e.message) + '.'); }
     if (cut === c) { cutPending = true; cutTimer = setTimeout(sendCut, 4000); }
     status('Cut not saved', true);
