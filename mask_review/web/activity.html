@@ -34,9 +34,10 @@ table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
 th, td { padding: 7px 10px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
 th { color: var(--muted); font-weight: 500; position: sticky; top: 0; background: var(--panel); }
 th.n, td.n { text-align: right; }
-th[data-k] { cursor: pointer; user-select: none; }
-th[data-k]:hover { color: var(--ink); }
-th[aria-sort="descending"]::after { content: " ↓"; } th[aria-sort="ascending"]::after { content: " ↑"; }
+th[data-k] button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; text-align: inherit; }
+th[data-k] button:hover { color: var(--ink); }
+th[data-k] button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+th[aria-sort="descending"] button::after { content: " ↓"; } th[aria-sort="ascending"] button::after { content: " ↑"; }
 tr:last-child td { border-bottom: 0; }
 td.idle { color: var(--muted); }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 7px; vertical-align: -1px; }
@@ -112,7 +113,7 @@ function row(p) {
            moved: k['box moved'] || 0, added: k.added || 0, removed: k.removed || 0, marked: p.marked, frames: p.frames, first: p.first || '', last: p.last || '' };
 }
 function stats() {
-  const active = A.people.filter(p => p.changes || p.marked).length;
+  const active = A.people.filter(p => p.changes || p.marked || p.reopened).length;
   const n = v => Number(v).toLocaleString();  // 1,793 as the review page writes it
   const items = [[n(A.people.length), 'people joined'], [n(active), 'people who made changes'],
                  [n(A.changes), `changes, to ${n(A.labels)} ${A.labels === 1 ? 'label' : 'labels'}`],
@@ -129,9 +130,13 @@ function people() {
     <td title="${esc(r.joined)}">${esc(t(r.joined))}</td>${n(r.changes)}${n(r.checked)}${n(r.named)}${n(r.moved)}${n(r.added)}${n(r.removed)}${n(r.marked)}${n(r.frames)}
     <td title="${esc(r.first)}">${esc(t(r.first))}</td><td title="${esc(r.last)}">${esc(t(r.last))}</td></tr>`).join('');
 }
-document.querySelectorAll('#people-t th[data-k]').forEach(th => th.onclick = () => {
-  if (sortK === th.dataset.k) sortDir = -sortDir; else { sortK = th.dataset.k; sortDir = th.dataset.k === 'name' ? 1 : -1; }
-  people();
+document.querySelectorAll('#people-t th[data-k]').forEach(th => {
+  const b = document.createElement('button'); b.type = 'button'; b.append(...th.childNodes); th.append(b);
+  b.title = (th.title ? th.title + '. ' : '') + 'Sort by this column';
+  b.onclick = () => {
+    if (sortK === th.dataset.k) sortDir = -sortDir; else { sortK = th.dataset.k; sortDir = th.dataset.k === 'name' ? 1 : -1; }
+    people();
+  };
 });
 
 function chart() {
@@ -139,7 +144,8 @@ function chart() {
   if (!A.events.length) { svg.innerHTML = `<text x="${L}" y="40">No changes yet.</text>`; $('legend').innerHTML = ''; return; }
   const by = new Map();  // local day -> person -> count
   for (const [at, k] of A.events) { const d = dayKey(new Date(at)); if (!by.has(d)) by.set(d, new Map()); const m = by.get(d), c = Math.min(k, 8); m.set(c, (m.get(c) || 0) + 1); }
-  const first = new Date(Math.min(...A.events.map(e => +new Date(e[0])))), last = new Date();
+  let t0 = Infinity; for (const e of A.events) { const v = +new Date(e[0]); if (v < t0) t0 = v; }
+  const first = new Date(t0), last = new Date();
   first.setHours(0, 0, 0, 0); last.setHours(0, 0, 0, 0);
   const two = new Date(last); two.setDate(two.getDate() - 13); if (two < first) first.setTime(two.getTime());  // at least two weeks across
   let days = []; for (let d = new Date(first); d <= last; d.setDate(d.getDate() + 1)) days.push(new Date(d));
@@ -186,10 +192,11 @@ function recent() {
   $('recent-t').tBodies[0].innerHTML = rows.map(r => `<tr><td title="${esc(r.at)}">${esc(t(r.at))}</td>
     <td><span class="dot" style="background:${colour(r.who)}"></span>${esc(A.people[r.who].name)}</td>
     <td class="what">${esc(r.what.join(', '))}${r.why ? `<span class="tag" title="${esc(r.why)}">from a file</span>` : ''}</td>
-    <td>${r.name ? `<i>${esc(r.name)}</i>` : '<span class="muted">no name</span>'}${r.removed ? ' <span class="tag">removed</span>' : ''}</td>
-    <td><a href="/#${encodeURIComponent(r.frame)}" title="Open this frame in the review">${esc(r.frame)}</a></td><td class="n">${esc(r.id)} · v${esc(r.rev)}</td></tr>`).join('')
+    <td>${r.kind === 'frame' ? '<span class="muted">·</span>' : r.name ? `<i>${esc(r.name)}</i>` : '<span class="muted">no name</span>'}${r.removed ? ' <span class="tag">removed</span>' : ''}</td>
+    <td><a href="/#${encodeURIComponent(r.frame)}" title="Open this frame in the review">${esc(r.frame)}</a></td><td class="n">${r.kind === 'frame' ? '<span class="muted">whole frame</span>' : `${esc(r.id)} · v${esc(r.rev)}`}</td></tr>`).join('')
     || '<tr><td colspan="6" class="muted">No changes yet.</td></tr>';
-  $('recent-note').textContent = A.changes > A.recent.length ? `The latest ${A.recent.length} of ${A.changes} changes. The CSV holds every one.` : '';
+  const all = A.entries ?? A.changes;
+  $('recent-note').textContent = all > A.recent.length ? `The latest ${A.recent.length.toLocaleString()} of ${all.toLocaleString()} changes. The CSV holds every one.` : '';
 }
 $('f-who').onchange = recent; $('f-frame').oninput = recent;
 

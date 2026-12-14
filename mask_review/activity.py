@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import collections
 import csv
+import heapq
 import io
 import json
 import threading
@@ -46,69 +47,88 @@ def changed(prev, new):
 
 
 class History:
-    """The history file, read as it grows (only the new lines on each call)."""
+    """The history file, read as it grows: each call reads only the lines added since the last one, and works out only their
+    changes. A shorter file than before (replaced) is read again from the start."""
 
     def __init__(self, path: Path):
         self.path, self.pos, self.lines = Path(path), 0, []
         self.lock = threading.Lock()
-        self._made = None
+        self._restart()
+
+    def _restart(self):
+        self.pos, self.lines = 0, []
+        self._done, self._last, self._bases, self._revs, self._marks = 0, {}, {}, [], []
+
+    def _grow(self):
+        """Read the lines added since the last call. Call with the lock held."""
+        size = self.path.stat().st_size if self.path.exists() else 0
+        if size < self.pos:
+            self._restart()
+        if size > self.pos:
+            with open(self.path, "rb") as f:
+                f.seek(self.pos)
+                data = f.read(size - self.pos)
+            end = data.rfind(b"\n") + 1  # whole lines only; a line being written is read next time
+            for line in data[:end].splitlines():
+                try:
+                    d = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(d, dict):
+                    self.lines.append(d)
+            self.pos += end
+        return self.lines
 
     def read(self):
         with self.lock:
-            size = self.path.stat().st_size if self.path.exists() else 0
-            if size < self.pos:  # replaced by a shorter file: read it again
-                self.pos, self.lines, self._made = 0, [], None
-            if size > self.pos:
-                with open(self.path, "rb") as f:
-                    f.seek(self.pos)
-                    data = f.read(size - self.pos)
-                end = data.rfind(b"\n") + 1  # whole lines only; a line being written is read next time
-                for line in data[:end].splitlines():
-                    try:
-                        d = json.loads(line)
-                    except ValueError:
-                        continue
-                    if isinstance(d, dict):
-                        self.lines.append(d)
-                self.pos += end
-            return self.lines
+            return list(self._grow())
 
     def changes(self, store):
-        """(label changes, frame marks), oldest first, worked out once per new line. A label change: frame, id, rev, at,
-        by, user, state (the label after it), what (changed()), and why when it came from a loaded decisions file."""
-        lines = self.read()
+        """(label changes, frame marks), oldest first. A label change: frame, id, rev, at, by, user, state (the label after
+        it), what (changed()), and why when it came from a loaded decisions file. A frame mark: frame, done, at, by, user.
+        Both carry seq, their place in the file, so the two lists can be merged in order (entries())."""
         with self.lock:
-            if self._made and self._made[0] == len(lines):
-                return self._made[1], self._made[2]
-            last, revs, marks, bases = {}, [], [], {}
-            for d in lines:
-                fr = d.get("frame")
-                if not isinstance(fr, str):
+            lines = self._grow()
+            for n in range(self._done, len(lines)):
+                self._take(store, n, lines[n])
+            self._done = len(lines)
+            return list(self._revs), list(self._marks)
+
+    def _take(self, store, n, d):
+        fr = d.get("frame")
+        if not isinstance(fr, str):
+            return
+        labs = d.get("labels")
+        if isinstance(labs, list):  # written before labels had their own revisions
+            labs = {x["id"]: x for x in labs if isinstance(x, dict) and isinstance(x.get("id"), str)}
+        if isinstance(labs, dict) and labs:
+            if fr not in self._bases:
+                try:
+                    self._bases[fr] = {lab["id"]: start(lab) for lab in store.base(fr)["labels"]} if store.exists(fr) else {}
+                except (OSError, ValueError, KeyError):
+                    self._bases[fr] = {}
+            for j, (i, x) in enumerate(labs.items()):
+                if not isinstance(x, dict):
                     continue
-                labs = d.get("labels")
-                if isinstance(labs, list):  # written before labels had their own revisions
-                    labs = {x["id"]: x for x in labs if isinstance(x, dict) and isinstance(x.get("id"), str)}
-                if isinstance(labs, dict) and labs:
-                    if fr not in bases:
-                        try:
-                            bases[fr] = {lab["id"]: start(lab) for lab in store.base(fr)["labels"]} if store.exists(fr) else {}
-                        except (OSError, ValueError, KeyError):
-                            bases[fr] = {}
-                    for i, x in labs.items():
-                        if not isinstance(x, dict):
-                            continue
-                        state = {k: x.get(k) for k in FIELDS}
-                        prev = last.get((fr, i), bases[fr].get(i))
-                        r = dict(frame=fr, id=i, rev=x.get("rev"), at=x.get("at") or d.get("at"), by=x.get("by") or d.get("by") or "",
-                                 user=x.get("user") or d.get("user"), state=state, what=changed(prev, state))
-                        if d.get("why"):
-                            r["why"] = d["why"]
-                        revs.append(r)
-                        last[(fr, i)] = state
-                if isinstance(d.get("done"), bool):
-                    marks.append(dict(frame=fr, done=d["done"], at=d.get("at"), by=d.get("by") or "", user=d.get("user")))
-            self._made = (len(lines), revs, marks)
-            return revs, marks
+                state = {k: x.get(k) for k in FIELDS}
+                prev = self._last.get((fr, i), self._bases[fr].get(i))
+                r = dict(seq=(n, j), frame=fr, id=i, rev=x.get("rev"), at=x.get("at") or d.get("at"), by=x.get("by") or d.get("by") or "",
+                         user=x.get("user") or d.get("user"), state=state, what=changed(prev, state))
+                if d.get("why"):
+                    r["why"] = d["why"]
+                self._revs.append(r)
+                self._last[(fr, i)] = state
+        if isinstance(d.get("done"), bool):  # after the labels saved with it
+            self._marks.append(dict(seq=(n, 1 << 30), frame=fr, done=d["done"], at=d.get("at"), by=d.get("by") or "", user=d.get("user")))
+
+
+def entries(revs, marks):
+    """Label changes and frame marks together, in the order they were saved."""
+    return list(heapq.merge(revs, marks, key=lambda e: e["seq"]))
+
+
+def mark_words(m):
+    return ["frame marked right"] if m["done"] else ["frame reopened"]
 
 
 def who(users, uid, by):
@@ -177,15 +197,18 @@ def summary(store, history):
         events.append([m["at"], k, 1])
     for p in people:
         p.update(kinds=dict(p["kinds"]), labels=len(p["labels"]), frames=len(p["frames"]))
-    recent = []
-    for r in reversed(revs[-RECENT:]):
+    recent, every = [], entries(revs, marks)
+    for r in reversed(every[-RECENT:]):
+        k = index[who(users, r["user"], r["by"])[0]]
+        if "done" in r:  # a whole frame marked right or opened again: no label
+            recent.append(dict(at=r["at"], who=k, frame=r["frame"], kind="frame", what=mark_words(r)))
+            continue
         t = r["state"].get("taxon") or {}
-        recent.append(dict(at=r["at"], who=index[who(users, r["user"], r["by"])[0]], frame=r["frame"], id=r["id"], rev=r["rev"],
-                           what=r["what"], name=t.get("name"), removed=bool(r["state"].get("removed")),
-                           **({"why": r["why"]} if "why" in r else {})))
+        recent.append(dict(at=r["at"], who=k, frame=r["frame"], id=r["id"], rev=r["rev"], what=r["what"], name=t.get("name"),
+                           removed=bool(r["state"].get("removed")), **({"why": r["why"]} if "why" in r else {})))
     times = [e[0] for e in events if e[0]]
     return dict(title=store.index.get("title", "Mask review"), people=people, events=[e for e in events if e[0]], recent=recent,
-                changes=len(revs), labels=len({(r["frame"], r["id"]) for r in revs}), **progress(store),
+                entries=len(every), changes=len(revs), labels=len({(r["frame"], r["id"]) for r in revs}), **progress(store),
                 first=min(times, default=None), last=max(times, default=None))
 
 
@@ -206,14 +229,18 @@ def progress(store):
 
 
 def export_csv(store, history):
-    """Every change of every label, oldest first: when, who, which label, what it changed, and the label after it."""
-    revs, _ = history.changes(store)
+    """Every change, oldest first: when, who, which label, what it changed, and the label after it. A frame marked right or
+    opened again is a row of its own, with the label's columns empty."""
+    revs, marks = history.changes(store)
     users = store.users()
     out = io.StringIO()
     w = csv.writer(out)
     w.writerow(["time_utc", "person", "frame", "label", "revision", "what_changed", "scientific_name", "aphia_id", "removed", "checked",
                 "not_sure", "note", "x0", "y0", "x1", "y1", "from_file"])
-    for r in revs:
+    for r in entries(revs, marks):
+        if "done" in r:
+            w.writerow([r["at"] or "", who(users, r["user"], r["by"])[1], r["frame"], "", "", " + ".join(mark_words(r))] + [""] * 11)
+            continue
         s, t = r["state"], r["state"].get("taxon") or {}
         w.writerow([r["at"] or "", who(users, r["user"], r["by"])[1], r["frame"], r["id"], r["rev"], " + ".join(r["what"]),
                     t.get("name", ""), t.get("id") or "", "yes" if s.get("removed") else "", "yes" if s.get("ok") else "",

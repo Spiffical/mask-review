@@ -2308,10 +2308,13 @@ addEventListener('click', e => { for (const d of document.querySelectorAll('deta
 // A menu opens under its button and is moved left or right, and given a scroll bar, so all of it stays in the window.
 function fitMenu(d) {
   const m = d.querySelector('.menu');
-  m.style.left = 'auto'; m.style.right = '0'; m.style.maxHeight = '';  // first under the button's right edge, which is on screen, so the page never widens
+  m.style.left = 'auto'; m.style.right = '0'; m.style.maxHeight = ''; m.style.top = m.style.bottom = '';  // first under the button's right edge, which is on screen, so the page never widens
   const r = d.getBoundingClientRect(), vw = document.documentElement.clientWidth, w = Math.min(m.offsetWidth, vw - 16);
   m.style.right = 'auto'; m.style.left = Math.min(Math.max(r.left, 8), vw - 8 - w) - r.left + 'px';
-  m.style.maxHeight = Math.max(160, innerHeight - m.getBoundingClientRect().top - 8) + 'px';
+  // Under the button, unless it would not fit there and there is more room above; never taller than the room it has.
+  const below = innerHeight - r.bottom - 14, above = r.top - 14, up = m.scrollHeight > below && above > below;
+  if (up) { m.style.top = 'auto'; m.style.bottom = 'calc(100% + 6px)'; }
+  m.style.maxHeight = Math.max(0, up ? above : below) + 'px';
 }
 for (const d of document.querySelectorAll('details.dd')) d.addEventListener('toggle', () => { if (d.open) { document.querySelectorAll('details.dd').forEach(o => { if (o !== d) o.open = false; }); fitMenu(d); } });
 addEventListener('resize', () => document.querySelectorAll('details.dd[open]').forEach(fitMenu));

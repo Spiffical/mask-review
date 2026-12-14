@@ -167,7 +167,8 @@ last and when, and its **History** lists every version, the agents' own first, w
 brings an earlier version back as a new change, so the history keeps them all. **Activity** (top bar, or `/activity`)
 shows who has joined, how many changes each person made and of what kind (checked, named, boxes moved, added, removed,
 frames marked right), their first and last change, the changes per day, and every change in turn with a link to its
-frame. **Export → Every change (CSV)** lists every change.
+frame. **Export → Every change (CSV)** lists every change, frames marked
+right or opened again included.
 
 There is no password: anyone who can open the page can edit, and the name a reviewer gives is taken as given. Keep the
 server on a private network. An email, when a reviewer gives one, brings their stars back on another computer; it stays

@@ -319,6 +319,46 @@ class Activity(Base):
         self.assertEqual([(v["rev"], v["by"], v["state"]["taxon"]["name"]) for v in vs],
                          [(0, "SAM 3", "Anoplopoma fimbria"), (1, "Ann", "Ophiuroidea"), (2, "Ben", "Anoplopoma fimbria"), (3, "Ann", "Ophiuroidea")])
 
+    def test_frame_marks_are_listed_and_exported(self):
+        """A frame marked right, or opened again, is a change of its own: in the list of every change and in the CSV."""
+        ann, ben = self.user("Ann", ""), self.user("Ben", "")
+        self.put([self.label("m1", ok=True)], uid=ann)
+        self.put([], done=True, uid=ann)  # a frame-only save
+        self.put([], done=False, uid=ben)  # Ben only opened it again
+        a = json.loads(self.get("/api/activity"))
+        names = [p["name"] for p in a["people"]]
+        self.assertEqual([(names[r["who"]], r["what"], r.get("kind")) for r in a["recent"]],
+                         [("Ben", ["frame reopened"], "frame"), ("Ann", ["frame marked right"], "frame"), ("Ann", ["checked"], None)])
+        self.assertEqual((a["entries"], a["changes"]), (3, 1))
+        ben_row = next(p for p in a["people"] if p["name"] == "Ben")
+        self.assertEqual((ben_row["changes"], ben_row["marked"], ben_row["reopened"]), (0, 0, 1))
+        rows = list(csv.DictReader(io.StringIO(self.get("/export/activity.csv").decode())))
+        self.assertEqual([(r["person"], r["label"], r["what_changed"]) for r in rows],
+                         [("Ann", "m1", "checked"), ("Ann", "", "frame marked right"), ("Ben", "", "frame reopened")])
+
+    def test_history_is_read_as_it_grows(self):
+        """Each request works out only the lines added since the last one, and gives what a fresh read of the file gives."""
+        from mask_review import activity
+        ann = self.user("Ann", "")
+        self.put([self.label("m1", taxon=OPH)], uid=ann)
+        self.get("/api/activity")
+        h, seen = self.s.history, []
+        take = h._take
+        h._take = lambda store, n, d: seen.append(n) or take(store, n, d)
+        self.put([self.label("m1", taxon=SAB)], done=True, uid=ann)
+        self.put([self.label("m2", ok=True)], uid=ann)
+        a = json.loads(self.get("/api/activity"))
+        self.get("/api/activity")  # nothing new: nothing worked out again
+        self.assertEqual(seen, [len(h.lines) - 2, len(h.lines) - 1])  # only the two new lines, none of the earlier ones again
+        self.assertEqual((a["changes"], a["entries"]), (3, 4))
+        fresh = activity.History(self.root / "edits/history.jsonl")
+        self.assertEqual(fresh.changes(self.s), self.s.history.changes(self.s))
+        with open(self.root / "edits/history.jsonl", "r+") as h:  # a shorter file (replaced): read again from the start
+            first = h.readline() + h.readline()  # the server's start, then Ann's first save
+            h.seek(0); h.truncate(); h.write(first)
+        a = json.loads(self.get("/api/activity"))
+        self.assertEqual((a["changes"], a["entries"]), (1, 1))
+
     def test_history_written_before_profiles(self):
         (self.root / "edits").mkdir(exist_ok=True)
         with open(self.root / "edits/history.jsonl", "a") as h:  # an old line: a name, no profile, labels as a list
