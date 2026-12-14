@@ -80,7 +80,7 @@ A bundle is never rebuilt over a review: build into a new folder and load the ol
 
 ## Going through the masks
 
-There are three ways through them.
+Four ways through them, and the name box they share:
 
 - **A frame at a time.** `S` goes through every animal in the frame, the unnamed first, then one name after the other.
   Enter says the label is right, a number key or a typed name changes it, Delete removes it, the arrow keys move on
@@ -88,11 +88,20 @@ There are three ways through them.
 - **A name at a time.** `T` shows tiles of every animal with one name, from all frames. A click opens the animal in its
   frame with its name box; Enter goes on to the next tile and Esc returns to the same place in the tiles. Tick tiles
   (Shift for a range), or drag across them (with Shift, Ctrl or ⌘ to add to the selection), to name, remove or check
-  many at once.
+  many at once. The list of names counts, for each name, the animals and the frames they are in, and how many of each
+  are checked; a frame counts as checked for a name when every animal with that name in it is.
+- **One name's frames.** "Go through its frames", over a name's tiles, opens each frame with that name in turn, with
+  the other animals faded and only those frames in the strip and under ← →. Enter marks every animal with the name in
+  the frame right and opens the next frame that still has some to check; `S` goes through them one by one. "Whole
+  frame is right" checks everything in the frame, and "✕ All frames" goes back to every frame. The address
+  (`#with/<name>/<frame>`) can be shared.
 - **The cut** (with `--tune`). `C` shows the scores of all masks as a histogram and the masks scored just under and at
   or just over the cut, side by side. Drag in the histogram, use the slider, or press `J` / `K` (with Shift: 5) to move
   the cut. If the masks just under the cut are animals, lower it; if those over it are not, raise it. ✓ on a tile keeps
   that mask whatever the cut, ✕ removes it, and a click opens it in its frame (Esc comes back).
+- **The name box.** Clicking an animal opens its name box beside it, placed so it never covers the box's edges or
+  handles when it can help it. Drag the bar at its top to move it, and its bottom-right corner to size it; it then
+  stays where you put it, at that size, for every animal, until you click "↺ Reset" (or double-click the bar).
 
 | To | Do |
 | --- | --- |
