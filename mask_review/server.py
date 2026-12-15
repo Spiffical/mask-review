@@ -8,11 +8,17 @@ per label, and /export/activity.csv lists every change. Several people can work 
 one by one, each with its own revision, and every page asks /api/sync for the others' changes about once a second.
 People have a profile (a name, and an email if they give one, in edits/users.json); an email never leaves that file.
 
+A visit starts with /api/start, every frame and label without what only an open frame needs. The outlines and the agents'
+reasons follow from /shapes.json in parts, and the browser keeps those, the pictures and the clips: their addresses carry
+the bundle's build time, so a new bundle has new ones. /api/all has everything at once, for scripts and older pages.
+
 Several bundles can share one server, a tab each (hub.py): each is then at /s/<site>/, with the same routes under it.
 """
 from __future__ import annotations
 
+import functools
 import gzip
+import hashlib
 import json
 import re
 import threading
@@ -32,9 +38,15 @@ VIDEO = re.compile(rf"/video/({ID})\.mp4")
 RANGE = re.compile(r"bytes=(\d*)-(\d*)")
 DROP = re.compile(rf"/api/new/({ID})")
 HISTORY = re.compile(rf"/api/history/({ID})")
+SHAPES = re.compile(rf"/shapes/({ID})\.json")
 SITE = re.compile(r"/s/([a-z0-9][a-z0-9-]{0,39})(/.*)?")
 TOP = ("/", "/activity", "/activity.html", "/api/activity", "/export/activity.csv")  # with several sites: the pages above them
 HOST = re.compile(r"([A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(:\d+)?")
+
+
+@functools.lru_cache(maxsize=8)
+def packed(data):
+    return gzip.compress(data, 6)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -42,6 +54,8 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "mask-review"
     sys_version = ""
     timeout = 60
+    wbufsize = 1 << 16  # headers and a small body leave together: apart, the body waits a round trip for the headers' receipt
+    disable_nagle_algorithm = True
 
     site = None  # with several sites: the one this request is for (set per request: a connection serves several)
 
@@ -100,16 +114,30 @@ class Handler(BaseHTTPRequestHandler):
         if not getattr(self, "path", "").endswith("/api/sync") and not getattr(self.server, "quiet", False):  # no path yet: a timeout
             super().log_message(form, *args)
 
-    def reply(self, code, data, kind="application/json", cache="no-store", name=None):
+    def reply(self, code, data, kind="application/json", cache="no-store", name=None, again=False):
+        """again: something a browser asks for on every visit. It keeps its copy and asks whether that still holds, and the
+        answer is a short 304 when it does."""
         if not isinstance(data, bytes):
             data = json.dumps(data).encode()
-        pack = kind != "image/jpeg" and len(data) > 20000 and "gzip" in self.headers.get("Accept-Encoding", "")
+        tag = f'W/"{hashlib.blake2b(data, digest_size=12).hexdigest()}"' if again else ""
+        if again:
+            cache = "no-cache"  # kept, and checked before every use
+            if tag in self.headers.get("If-None-Match", ""):
+                self.send_response(304)
+                self.send_header("ETag", tag)
+                self.send_header("Cache-Control", cache)
+                self.end_headers()
+                return
+        pack = kind != "image/jpeg" and len(data) > 1400 and "gzip" in self.headers.get("Accept-Encoding", "")
         if pack:
-            data = gzip.compress(data, 5)
+            data = packed(data) if again else gzip.compress(data, 5)
         self.send_response(code)
         self.send_header("Content-Type", kind)
+        if tag:
+            self.send_header("ETag", tag)
         if pack:
             self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", cache)
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -118,7 +146,18 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def clip(self, path):
+    def part(self, data, cache):
+        """Outlines, gzipped once and kept."""
+        if "gzip" not in self.headers.get("Accept-Encoding", ""):
+            return self.reply(200, gzip.decompress(data), cache=cache)
+        self.send_response(200)
+        for k, v in (("Content-Type", "application/json"), ("Content-Encoding", "gzip"), ("Vary", "Accept-Encoding"),
+                     ("Content-Length", str(len(data))), ("Cache-Control", cache), ("X-Content-Type-Options", "nosniff")):
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(data)
+
+    def clip(self, path, cache):
         """A video, whole or by byte range."""
         size = path.stat().st_size
         start, end = 0, size - 1
@@ -137,7 +176,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(end - start + 1))
         if asked:
             self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
-        self.send_header("Cache-Control", "max-age=86400")
+        self.send_header("Cache-Control", cache)
         self.end_headers()
         with open(path, "rb") as f:
             f.seek(start)
@@ -160,11 +199,21 @@ class Handler(BaseHTTPRequestHandler):
             return
         s = self.store
         fr, file, crop, video = FRAME.fullmatch(path), FILE.fullmatch(path), CROP.fullmatch(path), VIDEO.fullmatch(path)
-        hist = HISTORY.fullmatch(path)
+        hist, shape = HISTORY.fullmatch(path), SHAPES.fullmatch(path)
+        # The page asks for pictures, clips and outlines with the bundle's build time in the address: a new bundle, a new address.
+        keep = "max-age=31536000, immutable" if url.query else "max-age=86400"
         stem = s.index.get("title") or "labels"
         stem = re.sub(r"[^A-Za-z0-9_-]+", "_", stem).strip("_")[:60] or "labels"
         if path in ("/", "/index.html"):
-            self.reply(200, s.page_path.read_bytes(), "text/html; charset=utf-8")
+            self.reply(200, s.page_path.read_bytes(), "text/html; charset=utf-8", again=True)
+        elif path == "/api/start":
+            self.reply(200, s.start(hub=self.server.hub.info(self.site["key"])) if self.site else s.start(), again=True)
+        elif path == "/shapes.json":
+            k = q.get("part", [""])[0]
+            data = s.shapes_part(int(k)) if k.isascii() and k.isdigit() and len(k) < 7 else None
+            self.part(data, keep) if data else self.reply(404, dict(error="not found"))
+        elif shape and shape[1] in s.ids:
+            self.reply(200, s.shapes([shape[1]]), cache=keep)
         elif path == "/api/all":
             self.reply(200, dict(s.everything(), hub=self.server.hub.info(self.site["key"])) if self.site else s.everything())
         elif path in ("/activity", "/activity.html"):
@@ -176,7 +225,7 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/export/activity.csv":
             self.reply(200, activity.export_csv(s, s.history), "text/csv; charset=utf-8", name=f"{stem}_activity.csv")
         elif path == "/taxa.json":
-            self.reply(200, s.taxa_path.read_bytes() if s.taxa_path.exists() else b'{"taxa": [], "above": {}, "classes": {}}')
+            self.reply(200, s.taxa_path.read_bytes() if s.taxa_path.exists() else b'{"taxa": [], "above": {}, "classes": {}}', again=True)
         elif path in ("/export/labels.csv", "/labels.csv"):
             self.reply(200, s.export_csv(), "text/csv; charset=utf-8", name=f"{stem}_labels.csv")
         elif path in ("/export/labels.coco.json", "/labels.coco.json"):
@@ -189,11 +238,11 @@ class Handler(BaseHTTPRequestHandler):
         elif fr and s.exists(fr[1]):
             self.reply(200, s.merged(fr[1]))
         elif (file and file[2] in s.ids or crop and crop[1] in s.ids) and (s.root / path[1:]).exists():
-            self.reply(200, (s.root / path[1:]).read_bytes(), "image/jpeg", "max-age=86400")
+            self.reply(200, (s.root / path[1:]).read_bytes(), "image/jpeg", keep)
         elif file and (s.new / f"{file[2]}.json").exists():
-            self.reply(200, (s.new / (file[2] + ("_t" if file[1] == "thumb" else "") + ".jpg")).read_bytes(), "image/jpeg", "max-age=86400")
+            self.reply(200, (s.new / (file[2] + ("_t" if file[1] == "thumb" else "") + ".jpg")).read_bytes(), "image/jpeg", keep)
         elif video and video[1] in s.videos:
-            self.clip(s.root / path[1:])
+            self.clip(s.root / path[1:], keep)
         else:
             self.reply(404, dict(error="not found"))
 
@@ -312,7 +361,13 @@ def serve_hub(sites, port=8780, bind="127.0.0.1", open_browser=False, port_given
     log(f"Open {url}  (activity of all sites: {url}activity; Ctrl+C stops it)")
     if bind in ("0.0.0.0", "::"):
         log("Anyone who can reach this machine on that port can open and edit the review: there is no password.")
-    if open_browser:
+    run(server, [site["store"] for site in hub.sites.values()], open_browser and url, log)
+
+
+def run(server, stores, url, log):
+    """Serve until Ctrl+C, opening url in the browser when there is one."""
+    threading.Thread(target=lambda: [s.warm() for s in stores], daemon=True).start()
+    if url:
         import webbrowser
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()
     try:
@@ -342,12 +397,4 @@ def serve(root, mode="fixed", cut=None, port=8780, bind="127.0.0.1", open_browse
     log(f"Open {url}  (Ctrl+C stops it; the reviewers' work is in {s.edits})")
     if bind in ("0.0.0.0", "::"):
         log("Anyone who can reach this machine on that port can open and edit the review: there is no password.")
-    if open_browser:
-        import webbrowser
-        threading.Timer(0.6, lambda: webbrowser.open(url)).start()
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        log("stopped")
-    finally:
-        server.server_close()
+    run(server, [s], open_browser and url, log)

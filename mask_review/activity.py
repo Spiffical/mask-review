@@ -275,17 +275,8 @@ def combine(title, sites):
 def progress(store):
     """The review page's own counts, by the same rule: animals checked of those it shows (a label under the cut or
     removed is not one), and frames marked right of all frames."""
-    from .store import checked, kept  # here: the store imports this module
-    animals = done = frames = marked = 0
-    for x in store.listed():
-        f = store.merged(x["id"])
-        frames += 1
-        marked += bool(f["done"])
-        for lab in f["labels"]:
-            if kept(f, lab, store.cut):
-                animals += 1
-                done += checked(f, lab)
-    return dict(animals=animals, checked=done, frames=frames, marked=marked)
+    c = store.counts()
+    return dict(animals=sum(x[0] for x in c), checked=sum(x[1] for x in c), frames=len(c), marked=sum(x[2] for x in c))
 
 
 HEAD = ["time_utc", "person", "frame", "label", "revision", "what_changed", "scientific_name", "aphia_id", "removed", "checked",

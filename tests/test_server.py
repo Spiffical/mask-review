@@ -1,6 +1,7 @@
 """The server and the review state, on a made-up bundle: no data, no network, standard library only."""
 import base64
 import csv
+import gzip
 import io
 import json
 import shutil
@@ -485,6 +486,64 @@ class Sites(unittest.TestCase):
         self.save("mid", "utwin", lab)
         a = json.loads(self.open("/api/activity")[2])
         self.assertEqual([(p["name"], p["changes"]) for p in a["people"]], [("Ann", 2)])
+
+
+class Loading(Base):
+    """What a visit costs: a light list first, the outlines in parts the browser keeps, and nothing sent twice."""
+
+    def ask(self, path, **headers):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(self.url + path, headers={k.replace("_", "-"): v for k, v in headers.items()})) as r:
+                return r.status, r.headers, r.read()
+        except urllib.error.HTTPError as e:
+            with e:
+                return e.code, e.headers, e.read()
+
+    def change(self, uid, **more):
+        rev = self.s.merged("f1")["labels"][0]["rev"]
+        lab = dict(id="m1", box=[10, 10, 30, 20], taxon=OPH, note="", unsure=False, removed=False, ok=True, base=rev)
+        return self.s.save(dict(uid=uid, session="aaaaaa", changes=[dict(frame="f1", done=None, labels=[dict(lab, **more)])]))
+
+    def test_the_list_is_light_and_never_stale(self):
+        uid = self.s.set_profile(dict(name="Ann"))["uid"]
+        st, h, b = self.ask("/api/start")
+        self.assertEqual((st, h["Cache-Control"]), (200, "no-cache"))
+        self.assertNotIn(b"poly", b)
+        self.assertNotIn(b"clear fish", b)  # the agents' reason comes with the outlines
+        self.assertEqual(self.ask("/api/start", If_None_Match=h["ETag"])[0::2], (304, b""))  # nothing changed: nothing sent
+        self.change(uid)
+        st, h2, b = self.ask("/api/start", If_None_Match=h["ETag"])
+        self.assertEqual((st, json.loads(b)["frames"][0]["labels"][0]["taxon"]["name"]), (200, OPH["name"]))
+        e = json.loads((self.root / "edits/f1.json").read_text())  # a review put back by hand, as everything() always read it
+        e["labels"]["m1"]["note"] = "by hand"
+        store.write(self.root / "edits/f1.json", json.dumps(e))
+        st, h3, b = self.ask("/api/start", If_None_Match=h2["ETag"])
+        self.assertEqual((st, json.loads(b)["frames"][0]["labels"][0]["note"]), (200, "by hand"))
+        (self.root / "edits/f1.json").unlink()
+        self.assertEqual(json.loads(self.ask("/api/start", If_None_Match=h3["ETag"])[2])["frames"][0]["labels"][0]["taxon"]["name"], SAB["name"])
+        self.assertEqual(gzip.decompress(self.ask("/", Accept_Encoding="gzip")[2]), self.s.page_path.read_bytes())
+
+    def test_outlines_come_apart_and_are_kept(self):
+        one, part = self.ask("/shapes/f1.json?1"), self.ask("/shapes.json?part=0&v=1")
+        self.assertEqual(json.loads(one[2]), {"f1": {"m1": [[[10, 10, 20, 0, 0, 10, -20, 0]], "clear fish"], "m2": [[[50, 50, 10, 0, 0, 10]], ""]}})
+        self.assertEqual(json.loads(part[2]), json.loads(one[2]))
+        self.assertEqual(json.loads(gzip.decompress(self.ask("/shapes.json?part=0&v=1", Accept_Encoding="gzip")[2])), json.loads(one[2]))
+        for r in (one, part, self.ask("/crop/f1/m1.jpg?1")):
+            self.assertIn("immutable", r[1]["Cache-Control"])  # the build time is in the address
+        self.assertEqual(self.ask("/crop/f1/m1.jpg")[1]["Cache-Control"], "max-age=86400")
+        for bad in ("/shapes.json?part=1", "/shapes.json?part=-1", "/shapes.json?part=x", "/shapes.json", "/shapes/nope.json"):
+            self.assertEqual(self.ask(bad)[0], 404, bad)
+        self.assertEqual(store.steps([[1.5, 2], [3, 4], [5, 6]]), [[1.5, 2], [3, 4], [5, 6]])  # not whole pixels: as it is
+
+    def test_counts_follow_the_review_and_the_cut(self):
+        uid = self.s.set_profile(dict(name="Ann"))["uid"]
+        self.assertEqual(self.s.counts(), [(1, 0, False)])
+        self.change(uid)
+        self.assertEqual(self.s.counts(), [(1, 1, False)])
+        self.s.cut = 30
+        self.assertEqual(self.s.counts(), [(2, 1, False)])
+        self.change(uid, removed=True)
+        self.assertEqual(self.s.counts(), [(1, 0, False)])
 
 
 class TheCut(Base):

@@ -15,6 +15,7 @@ import collections
 import csv
 import datetime
 import functools
+import gzip
 import io
 import json
 import math
@@ -34,8 +35,10 @@ NEW_ID = re.compile(r"x[0-9a-z]{4,24}")
 EMAIL = re.compile(r"[^@\s]{1,80}@[^@\s]{1,180}\.[^@\s.]{2,24}")
 SESSION = re.compile(r"[0-9a-z]{6,24}")
 KEPT = ("box", "taxon", "note", "unsure", "removed", "ok", "rev", "by", "at")
+BLANK = dict(done=False, by="", at="", done_cut=None)  # a frame nobody has marked
 AWAY = 25.0  # seconds without a word before someone is no longer shown as here
 DECISIONS = "mask-review-decisions"
+PART = 100  # frames in one part of the outlines (Store.shapes_part)
 
 
 class Unknown(Exception):
@@ -94,6 +97,33 @@ def what(lab):
     a, b = lab["taxon"], lab["was"]["taxon"]
     named = (a and (a.get("id"), a["name"])) != (b and (b.get("id"), b["name"]))
     return " + ".join(w for w, on in (("renamed" if b else "named", named), ("box moved", moved)) if on) or "kept"
+
+
+def light(f):
+    """A frame (Store.merged) without its outlines and the agents' reasons, which Store.shapes gives, and without what is the
+    same for nearly every label. The page puts all of it back (index.html, whole() and fill())."""
+    g = {k: v for k, v in f.items() if k != "labels" and not (k in BLANK and v == BLANK[k])}
+    g["labels"] = labs = []
+    for lab in f["labels"]:
+        x = {k: v for k, v in lab.items() if k not in ("poly", "why", "was", "rev")}
+        if lab["was"] is None or lab["rev"]:  # else: nobody changed it, so it is as the agents left it
+            x["was"] = lab["was"]
+        if lab["rev"]:
+            x["rev"] = lab["rev"]
+        labs.append(x)
+    return g
+
+
+def steps(ring):
+    """An outline in whole pixels as the steps from point to point, [x, y, dx, dy, ...]: the same points in far fewer bytes.
+    Any other outline stays as it is."""
+    if not all(len(p) == 2 and type(p[0]) is int and type(p[1]) is int for p in ring):
+        return ring
+    out, x, y = [], 0, 0
+    for a, b in ring:
+        out += (a - x, b - y)
+        x, y = a, b
+    return out
 
 
 def write(path: Path, data):
@@ -165,6 +195,7 @@ class Store:
         self.boot = secrets.token_hex(6)
         self.events = collections.deque(maxlen=4000)
         self.people = {}
+        self._lite = {}  # start() and progress() for each frame, until its review changes
         if mode not in ("fixed", "tune"):
             raise ValueError("mode")
         self.mode = mode
@@ -484,12 +515,67 @@ class Store:
     def page_made(self):
         return int(self.page_path.stat().st_mtime)
 
+    def head(self):
+        return dict(title=self.index.get("title", "Mask review"), boot=self.boot, seq=self.seq(), page=self.page_made(),
+                    built=int((self.root / "index.json").stat().st_mtime), mode=self.mode, cut=self.cut, cut0=self.cut0,
+                    score=self.index.get("score") or "score", logs=self.index.get("logs"), video=bool(self.videos))
+
     def everything(self):
+        """Every frame in full. The page asks for start() and shapes() instead; pages opened before those existed, and
+        scripts, ask for this."""
         with self.lock:
-            return dict(title=self.index.get("title", "Mask review"), boot=self.boot, seq=self.seq(), page=self.page_made(),
-                        built=int((self.root / "index.json").stat().st_mtime), mode=self.mode, cut=self.cut, cut0=self.cut0,
-                        score=self.index.get("score") or "score", logs=self.index.get("logs"), video=bool(self.videos),
-                        frames=[self.merged(f["id"]) for f in self.listed()])
+            return dict(self.head(), frames=[self.merged(f["id"]) for f in self.listed()])
+
+    def _frames(self):
+        """For each frame in order: its light text for start(), and its counts for progress() (animals, checked, marked).
+        A frame is worked out again only when its saved file or the cut has changed. Call with the lock held."""
+        saved = {}
+        if self.edits.is_dir():
+            with os.scandir(self.edits) as files:
+                for e in files:
+                    if e.name.endswith(".json"):
+                        s = e.stat()
+                        saved[e.name[:-5]] = (s.st_mtime_ns, s.st_size, s.st_ino)
+        out = []
+        for g in self.listed():
+            fr = g["id"]
+            now_at, hit = (saved.get(fr), self.cut), self._lite.get(fr)
+            if hit is None or hit[0] != now_at or fr not in self.ids:
+                f = self.merged(fr)
+                k = [lab for lab in f["labels"] if kept(f, lab, self.cut)]
+                hit = self._lite[fr] = (now_at, json.dumps(light(f), separators=(",", ":")), (len(k), sum(checked(f, x) for x in k), bool(f["done"])))
+            out.append(hit)
+        return out
+
+    def start(self, **more):
+        """What the page loads first, as JSON: everything() with each frame light, and the number of parts its outlines are in."""
+        with self.lock:
+            head = json.dumps(dict(self.head(), parts=math.ceil(len(self.index["frames"]) / PART), **more))
+            return (head[:-1] + ', "frames": [' + ",".join(t for _, t, _ in self._frames()) + "]}").encode()
+
+    def counts(self):
+        """Per frame: labels kept, how many of them are checked, and whether the frame was marked right."""
+        with self.lock:
+            return [c for _, _, c in self._frames()]
+
+    def shapes(self, ids):
+        """The outlines and the agents' reasons of these frames, as JSON: {frame: {label: [outlines, reason]}}. They belong to
+        the bundle, so they never change while it is served."""
+        return json.dumps({fr: {lab["id"]: [[steps(r) for r in lab.get("poly") or []], lab.get("why") or ""]
+                                for lab in self.base(fr)["labels"] if lab.get("poly") or lab.get("why")} for fr in ids},
+                          separators=(",", ":")).encode()
+
+    @functools.lru_cache(maxsize=None)
+    def shapes_part(self, k):
+        """The k-th PART frames' shapes(), gzipped, or None past the last."""
+        ids = [f["id"] for f in self.index["frames"][k * PART:(k + 1) * PART]]
+        return gzip.compress(self.shapes(ids), 9) if ids else None
+
+    def warm(self):
+        """Work out what the first visitor would wait for."""
+        self.start()
+        for k in range(math.ceil(len(self.index["frames"]) / PART)):
+            self.shapes_part(k)
 
     # ---- exports
     def rows(self):
