@@ -131,9 +131,22 @@ def mark_words(m):
     return ["frame marked right"] if m["done"] else ["frame reopened"]
 
 
-def who(users, uid, by):
-    """A person's key and name: their profile when the change names one, else the name the change was saved under."""
+def same_people(users):
+    """Each profile's first twin: profiles with the same email, or with the same name and no email, are one person (someone
+    who signed in again on another computer, or on two sites before they shared one list of profiles)."""
+    first, out = {}, {}
+    for uid in sorted(users, key=lambda k: users[k].get("made") or ""):
+        u = users[uid]
+        k = ("email", u["email"].lower()) if u.get("email") else ("name", (u.get("name") or "").strip().lower())
+        out[uid] = first.setdefault(k, uid)
+    return out
+
+
+def who(users, uid, by, twins=None):
+    """A person's key and name: their profile when the change names one, else the name the change was saved under. The key
+    is the profile's id, which lets a page save as that person: it never leaves the server."""
     if isinstance(uid, str) and uid in users:
+        uid = (twins or {}).get(uid, uid)
         return uid, users[uid]["name"]
     return "name:" + (by or "?"), by or "someone"
 
@@ -156,24 +169,27 @@ def label_history(store, history, fr):
                                              for m in marks if m["frame"] == fr])
 
 
-def summary(store, history):
+def summary(store, history, keys=False):
     """Everyone with a profile and everything they did: per person, counts by kind, first and last change; every change and
-    frame mark as [time, person] for the page's charts; the latest changes in full."""
+    frame mark as [time, person] for the page's charts; the latest changes in full. keys: keep each person's key (for
+    combine(); never sent to a page)."""
     revs, marks = history.changes(store)
     users = store.users()
+    twins = same_people(users)
     people, index = [], {}
 
     def person(uid, by):
-        k, name = who(users, uid, by)
+        k, name = who(users, uid, by, twins)
         if k not in index:
             u = users.get(k) or {}
             index[k] = len(people)
-            people.append(dict(name=name, joined=u.get("made"), changes=0, kinds=collections.Counter(), labels=set(), frames=set(),
+            people.append(dict(key=k, name=name, joined=u.get("made"), changes=0, kinds=collections.Counter(), labels=set(), frames=set(),
                                marked=0, reopened=0, loaded=0, first=None, last=None))
         return index[k]
 
     for uid in sorted(users, key=lambda k: users[k].get("made") or ""):
-        person(uid, users[uid]["name"])
+        if twins[uid] == uid:
+            person(uid, users[uid]["name"])
     events = []
     for r in revs:
         k = person(r["user"], r["by"])
@@ -197,9 +213,11 @@ def summary(store, history):
         events.append([m["at"], k, 1])
     for p in people:
         p.update(kinds=dict(p["kinds"]), labels=len(p["labels"]), frames=len(p["frames"]))
+        if not keys:
+            del p["key"]
     recent, every = [], entries(revs, marks)
     for r in reversed(every[-RECENT:]):
-        k = index[who(users, r["user"], r["by"])[0]]
+        k = index[who(users, r["user"], r["by"], twins)[0]]
         if "done" in r:  # a whole frame marked right or opened again: no label
             recent.append(dict(at=r["at"], who=k, frame=r["frame"], kind="frame", what=mark_words(r)))
             continue
@@ -210,6 +228,48 @@ def summary(store, history):
     return dict(title=store.index.get("title", "Mask review"), people=people, events=[e for e in events if e[0]], recent=recent,
                 entries=len(every), changes=len(revs), labels=len({(r["frame"], r["id"]) for r in revs}), **progress(store),
                 first=min(times, default=None), last=max(times, default=None))
+
+
+def combine(title, sites):
+    """Several sites' summaries (made with keys=True) as one: a person is the same on every site (one list of profiles), so
+    their counts add up. sites: [(key, name, summary)]. Each change and event says its site; each site has its own totals."""
+    people, index = [], {}
+    events, recent, out_sites = [], [], []
+    for n, (key, name, a) in enumerate(sites):
+        here = {}
+        for i, p in enumerate(a["people"]):
+            if p["key"] not in index:
+                index[p["key"]] = len(people)
+                people.append(dict(p, kinds=collections.Counter(), changes=0, labels=0, frames=0, marked=0, reopened=0, loaded=0,
+                                   first=None, last=None, joined=p["joined"]))
+            q = people[index[p["key"]]]
+            here[i] = index[p["key"]]
+            for f in ("changes", "labels", "frames", "marked", "reopened", "loaded"):
+                q[f] += p[f]
+            q["kinds"].update(p["kinds"])
+            q["first"] = min(filter(None, (q["first"], p["first"])), default=None)
+            q["last"] = max(filter(None, (q["last"], p["last"])), default=None)
+            q["joined"] = min(filter(None, (q["joined"], p["joined"])), default=None)
+        events += [[e[0], here[e[1]], e[2], n] for e in a["events"]]
+        recent += [dict(r, who=here[r["who"]], site=n) for r in a["recent"]]
+        out_sites.append(dict(key=key, name=name, title=a["title"], animals=a["animals"], checked=a["checked"], frames=a["frames"],
+                              marked=a["marked"], changes=a["changes"], entries=a["entries"], last=a["last"],
+                              active=sum(1 for p in a["people"] if p["changes"] or p["marked"] or p["reopened"])))
+    order = sorted(range(len(people)), key=lambda i: (people[i]["joined"] or "9999", i))  # in the order they joined, as on one site
+    new = {old: k for k, old in enumerate(order)}
+    people = [dict(people[i], kinds=dict(people[i]["kinds"])) for i in order]
+    for p in people:
+        del p["key"]
+    for e in events:
+        e[1] = new[e[1]]
+    for r in recent:
+        r["who"] = new[r["who"]]
+    recent.sort(key=lambda r: r["at"] or "", reverse=True)
+    total = lambda f: sum(s[f] for s in out_sites)  # noqa: E731
+    times = [e[0] for e in events]
+    return dict(title=title, people=people, events=events, recent=recent[:RECENT], sites=out_sites, entries=total("entries"),
+                changes=total("changes"), labels=sum(a["labels"] for _, _, a in sites), animals=total("animals"), checked=total("checked"),
+                frames=total("frames"), marked=total("marked"), first=min(times, default=None), last=max(times, default=None))
 
 
 def progress(store):
@@ -228,21 +288,40 @@ def progress(store):
     return dict(animals=animals, checked=done, frames=frames, marked=marked)
 
 
-def export_csv(store, history):
+HEAD = ["time_utc", "person", "frame", "label", "revision", "what_changed", "scientific_name", "aphia_id", "removed", "checked",
+        "not_sure", "note", "x0", "y0", "x1", "y1", "from_file"]
+
+
+def csv_rows(store, history):
     """Every change, oldest first: when, who, which label, what it changed, and the label after it. A frame marked right or
     opened again is a row of its own, with the label's columns empty."""
     revs, marks = history.changes(store)
     users = store.users()
-    out = io.StringIO()
-    w = csv.writer(out)
-    w.writerow(["time_utc", "person", "frame", "label", "revision", "what_changed", "scientific_name", "aphia_id", "removed", "checked",
-                "not_sure", "note", "x0", "y0", "x1", "y1", "from_file"])
+    twins = same_people(users)
     for r in entries(revs, marks):
         if "done" in r:
-            w.writerow([r["at"] or "", who(users, r["user"], r["by"])[1], r["frame"], "", "", " + ".join(mark_words(r))] + [""] * 11)
+            yield [r["at"] or "", who(users, r["user"], r["by"], twins)[1], r["frame"], "", "", " + ".join(mark_words(r))] + [""] * 11
             continue
         s, t = r["state"], r["state"].get("taxon") or {}
-        w.writerow([r["at"] or "", who(users, r["user"], r["by"])[1], r["frame"], r["id"], r["rev"], " + ".join(r["what"]),
-                    t.get("name", ""), t.get("id") or "", "yes" if s.get("removed") else "", "yes" if s.get("ok") else "",
-                    "yes" if s.get("unsure") else "", s.get("note") or "", *(s.get("box") or ["", "", "", ""]), r.get("why", "")])
+        yield [r["at"] or "", who(users, r["user"], r["by"], twins)[1], r["frame"], r["id"], r["rev"], " + ".join(r["what"]),
+               t.get("name", ""), t.get("id") or "", "yes" if s.get("removed") else "", "yes" if s.get("ok") else "",
+               "yes" if s.get("unsure") else "", s.get("note") or "", *(s.get("box") or ["", "", "", ""]), r.get("why", "")]
+
+
+def export_csv(store, history):
+    out = io.StringIO()
+    w = csv.writer(out)
+    w.writerow(HEAD)
+    w.writerows(csv_rows(store, history))
+    return out.getvalue().encode()
+
+
+def export_csv_sites(sites):
+    """Every change on every site, oldest first, with the site in the first column. sites: [(key, store)]."""
+    rows = [[key] + row for key, store in sites for row in csv_rows(store, store.history)]
+    rows.sort(key=lambda r: r[1])
+    out = io.StringIO()
+    w = csv.writer(out)
+    w.writerow(["site"] + HEAD)
+    w.writerows(rows)
     return out.getvalue().encode()

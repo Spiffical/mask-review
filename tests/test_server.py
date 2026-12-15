@@ -4,6 +4,7 @@ import csv
 import io
 import json
 import shutil
+import socket
 import tempfile
 import threading
 import unittest
@@ -294,8 +295,8 @@ class Activity(Base):
         self.assertTrue(self.csv()["m2"]["label_changed_at"].endswith("Z"))
         self.assertIn(b"Annotators", self.get("/activity"))
         page = self.get("/")  # the page links to both: Activity in the top bar, every change in the Export menu
-        self.assertIn(b'id="b-activity" href="/activity"', page)
-        self.assertIn(b'href="/export/activity.csv" data-export', page)
+        self.assertIn(b'id="b-activity" href="activity"', page)  # relative, so the page also works as one site of several
+        self.assertIn(b'href="export/activity.csv" data-export', page)
         del quiet
 
     def test_counts_match_the_review_page(self):
@@ -367,6 +368,123 @@ class Activity(Base):
             h.write("not json\n")
         a = json.loads(self.get("/api/activity"))
         self.assertEqual([(p["name"], p["kinds"]) for p in a["people"]], [("Old", {"name cleared": 1})])
+
+
+class Sites(unittest.TestCase):
+    """Several bundles on one server (mask-review hub): a tab each, one list of reviewers, the activity of all or of one."""
+
+    def setUp(self):
+        self.a, self.b = make_bundle(), make_bundle()
+        (self.a / "edits").mkdir()  # site a was reviewed on its own before: its profile comes along
+        (self.a / "edits/users.json").write_text(json.dumps({"uold": dict(name="Ann", email="ann@example.org", favs=[], made="2026-01-01T00:00:00Z")}))
+        self.dir = Path(tempfile.mkdtemp())
+        (self.dir / "sites.json").write_text(json.dumps(dict(title="Canyon", sites=[dict(key="up", name="Upper", bundle=str(self.a)),
+                                                                                     dict(key="mid", name="Middle", bundle=str(self.b))])))
+        self.http = server.make_hub(self.dir / "sites.json", port=0, quiet=True)
+        self.url = f"http://127.0.0.1:{self.http.server_port}"
+        threading.Thread(target=self.http.serve_forever, daemon=True).start()
+
+    def tearDown(self):
+        self.http.shutdown()
+        self.http.server_close()
+        for d in (self.a, self.b, self.dir):
+            shutil.rmtree(d)
+
+    def open(self, path):
+        class Stay(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, *a):
+                return None
+        try:
+            with urllib.request.build_opener(Stay).open(self.url + path) as r:
+                return r.status, r.headers.get("Location"), r.read()
+        except urllib.error.HTTPError as e:
+            with e:
+                return e.code, e.headers.get("Location"), e.read()
+
+    def post(self, path, body):
+        req = urllib.request.Request(self.url + path, json.dumps(body).encode(), {"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(req) as r:
+            return json.loads(r.read())
+
+    def save(self, site, uid, label, done=None):
+        return self.post(f"/s/{site}/api/save", dict(uid=uid, session="aaaaaa", changes=[dict(frame="f1", done=done, labels=[label])]))
+
+    def test_tabs_routes_and_one_list_of_reviewers(self):
+        self.assertEqual(self.open("/")[:2], (302, "/s/up/"))
+        self.assertEqual(self.open("/s/mid")[:2], (302, "/s/mid/"))
+        self.assertEqual(self.open("/s/up/activity")[:2], (302, "/activity?site=up"))
+        self.assertEqual(self.open("/s/nope/")[0], 404)
+        self.assertEqual(self.open("/s/up/")[0], 200)
+        self.assertEqual(self.open("/s/up/crop/f1/m1.jpg")[2], b"\xff\xd8tile")  # the site's own files under its prefix
+        hub = json.loads(self.open("/s/mid/api/all")[2])["hub"]
+        self.assertEqual((hub["title"], hub["here"], [x["key"] for x in hub["sites"]]), ("Canyon", "mid", ["up", "mid"]))
+        uid = self.post("/s/up/api/profile", dict(name="Ann", email="ann@example.org"))["uid"]
+        self.assertEqual(uid, "uold")  # the same email: the profile site a already had
+        self.assertEqual(self.post("/s/mid/api/hello", dict(uid=uid))["name"], "Ann")  # signed in on every site
+        ben = self.post("/s/mid/api/profile", dict(name="Ben", email=""))["uid"]
+        lab = dict(id="m1", box=[10, 10, 30, 20], taxon=SAB, note="", unsure=False, removed=False, ok=True, base=0)
+        self.save("up", uid, lab, done=True)
+        self.save("mid", uid, dict(lab, taxon=OPH))
+        self.save("mid", ben, dict(lab, id="m2", box=[50, 50, 60, 60], taxon=None, base=0))
+        self.assertTrue((self.a / "edits/f1.json").exists() and (self.b / "edits/f1.json").exists())  # each site keeps its own review
+        self.assertFalse((self.b / "edits/users.json").exists())  # profiles are one file, beside sites.json
+        raw = self.open("/api/activity")[2]
+        a = json.loads(raw)
+        self.assertNotIn(uid.encode(), raw)  # a profile's id lets a page save as that person: never sent
+        self.assertNotIn(b"example.org", raw)
+        self.assertEqual([(p["name"], p["changes"], p["marked"]) for p in a["people"]], [("Ann", 2, 1), ("Ben", 1, 0)])
+        self.assertEqual([(x["key"], x["checked"], x["animals"], x["marked"], x["entries"], x["active"]) for x in a["sites"]],
+                         [("up", 1, 1, 1, 2, 1), ("mid", 2, 2, 0, 2, 2)])
+        self.assertEqual((a["entries"], a["changes"], a["hub"]["here"]), (4, 3, "all"))
+        self.assertEqual({(a["sites"][r["site"]]["key"], a["people"][r["who"]]["name"]) for r in a["recent"]},
+                         {("up", "Ann"), ("mid", "Ann"), ("mid", "Ben")})
+        one = json.loads(self.open("/api/activity?site=mid")[2])
+        self.assertEqual(([p["name"] for p in one["people"] if p["changes"]], one["hub"]["here"], "sites" in one), (["Ann", "Ben"], "mid", False))
+        rows = list(csv.DictReader(io.StringIO(self.open("/export/activity.csv")[2].decode())))
+        self.assertEqual([(r["site"], r["person"]) for r in rows].count(("mid", "Ann")), 1)
+        self.assertEqual(len(rows), 4)
+        self.assertNotIn("site", csv.DictReader(io.StringIO(self.open("/export/activity.csv?site=up")[2].decode())).fieldnames)
+        self.assertIn(b"Which sites", self.open("/activity")[2])
+
+    def test_pages_open_before_the_switch_still_save(self):
+        """Two sites served alone on their own ports become tabs of one server on the first one's port."""
+        def free():
+            with socket.socket() as k:
+                k.bind(("127.0.0.1", 0))
+                return k.getsockname()[1]
+        main, side = free(), free()
+        cfg = json.loads((self.dir / "sites.json").read_text())
+        cfg["sites"][0]["port"], cfg["sites"][1]["port"] = main, side
+        (self.dir / "ports.json").write_text(json.dumps(cfg))
+        both = server.make_hub(self.dir / "ports.json", port=main, quiet=True)
+        threading.Thread(target=both.serve_forever, daemon=True).start()
+        self.addCleanup(both.server_close)
+        self.addCleanup(both.shutdown)
+        lab = dict(id="m1", box=[10, 10, 30, 20], taxon=OPH, note="", unsure=False, removed=False, ok=True, base=0)
+        for port, key, bundle in ((main, "up", self.a), (side, "mid", self.b)):
+            self.url = f"http://127.0.0.1:{port}"  # the addresses an old page asks for: no /s/<site>/ in front
+            self.assertEqual(self.post("/api/hello", dict(uid="uold"))["name"], "Ann")
+            self.assertEqual(self.post("/api/save", dict(uid="uold", session="aaaaaa", changes=[dict(frame="f1", done=None, labels=[lab])]))["kept"][0]["id"], "m1")
+            self.assertEqual(json.loads((bundle / "edits/f1.json").read_text())["labels"]["m1"]["taxon"]["name"], OPH["name"])
+            self.assertTrue(self.post("/api/sync", dict(uid="uold", session="aaaaaa", boot="before", seq=0, frame="f1", sel=[]))["reload"])
+            self.assertEqual(json.loads(self.open("/api/all")[2])["hub"]["here"], key)
+            self.assertEqual(self.open("/crop/f1/m1.jpg")[0], 200)
+            self.assertTrue(self.open("/")[1].endswith(f"/s/{key}/"))  # a new visit gets the tabs
+        at = f"http://127.0.0.1:{main}"
+        self.assertEqual(self.open("/")[1], f"{at}/s/mid/")  # from the old port, over to the hub's
+        self.assertEqual(self.open("/activity")[1], f"{at}/activity?site=mid")
+        self.assertEqual(self.open("/s/up/?x=1")[1], f"{at}/s/up/?x=1")
+
+    def test_twin_profiles_are_one_person(self):
+        """Ann signed in on site b too, before the sites shared one list: her two profiles count as one person."""
+        (self.b / "edits").mkdir(exist_ok=True)  # the server's start record is already there
+        (self.b / "edits/users.json").write_text(json.dumps({"utwin": dict(name="Ann B.", email="ANN@example.org", favs=[], made="2026-02-01T00:00:00Z")}))
+        self.http.hub.gather()
+        lab = dict(id="m1", box=[10, 10, 30, 20], taxon=SAB, note="", unsure=False, removed=False, ok=True, base=0)
+        self.save("up", "uold", lab)
+        self.save("mid", "utwin", lab)
+        a = json.loads(self.open("/api/activity")[2])
+        self.assertEqual([(p["name"], p["changes"]) for p in a["people"]], [("Ann", 2)])
 
 
 class TheCut(Base):

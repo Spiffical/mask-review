@@ -17,6 +17,15 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { height: 100%; }
+/* Several sites on one server (mask-review hub): a tab each, above the page */
+body.hub { display: flex; flex-direction: column; }
+body.hub #app { flex: 1 1 auto; min-height: 0; height: auto; }
+#sites { flex: none; display: flex; align-items: stretch; gap: 2px; min-height: 40px; padding: 0 10px; background: var(--bg); border-bottom: 1px solid var(--line); overflow-x: auto; }
+#sites .hub-t { align-self: center; color: var(--ink); font-weight: 600; font-size: 0.9rem; margin-right: 14px; padding-right: 14px; border-right: 1px solid var(--line); white-space: nowrap; }
+#sites a { display: flex; align-items: center; padding: 0 14px; color: var(--muted); text-decoration: none; font-size: 0.95rem; border-bottom: 2px solid transparent; white-space: nowrap; }
+#sites a:hover { color: var(--ink); }
+#sites a[aria-current="page"] { color: var(--ink); font-weight: 600; border-bottom-color: var(--accent); }
+#sites .gap { flex: 1 1 auto; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 400 15px/1.45 var(--sans); overflow: hidden; }
 button, input { font: inherit; color: inherit; }
 button { cursor: pointer; }
@@ -409,6 +418,7 @@ aside .foot { border-top: 1px solid var(--line); }
 </style>
 </head>
 <body>
+<nav id="sites" aria-label="Sites" hidden></nav>
 <div id="app" data-mode="frame">
   <header>
     <div class="hg h-where">
@@ -444,15 +454,15 @@ aside .foot { border-top: 1px solid var(--line); }
     <button class="btn" id="b-undo" title="Undo your last change (Z)">Undo <kbd>Z</kbd></button>
     <details id="export" class="dd"><summary class="btn plain" title="Download the labels or the reviewers' work">Export <span class="caret" aria-hidden="true">▾</span></summary><div class="menu">
       <div class="mh">Labels</div>
-      <a href="/export/labels.coco.json?frames=all" data-export>COCO, all frames<span>The kept labels: exact masks, boxes, names with their AphiaIDs</span></a>
-      <a href="/export/labels.coco.json?frames=checked" data-export>COCO, checked frames<span>Only the frames marked right, for a training set</span></a>
-      <a href="/export/labels.coco.json?frames=all&amp;seg=polygon" data-export>COCO with polygons<span>All frames, outlines as polygons instead of masks</span></a>
-      <a href="/export/labels.csv" data-export>CSV<span>One row per label: kept or not, its score, its name, who changed it last and when</span></a>
+      <a href="export/labels.coco.json?frames=all" data-export>COCO, all frames<span>The kept labels: exact masks, boxes, names with their AphiaIDs</span></a>
+      <a href="export/labels.coco.json?frames=checked" data-export>COCO, checked frames<span>Only the frames marked right, for a training set</span></a>
+      <a href="export/labels.coco.json?frames=all&amp;seg=polygon" data-export>COCO with polygons<span>All frames, outlines as polygons instead of masks</span></a>
+      <a href="export/labels.csv" data-export>CSV<span>One row per label: kept or not, its score, its name, who changed it last and when</span></a>
       <div class="mh">Reviewers' work</div>
-      <a href="/export/activity.csv" data-export>Every change (CSV)<span>One row per change: who made it, when, and what it changed</span></a>
-      <a href="/export/decisions.json" data-export>Decisions<span>Everything decided here, to keep or to load into another copy</span></a>
+      <a href="export/activity.csv" data-export>Every change (CSV)<span>One row per change: who made it, when, and what it changed</span></a>
+      <a href="export/decisions.json" data-export>Decisions<span>Everything decided here, to keep or to load into another copy</span></a>
       <hr><button type="button" class="mi" id="x-load">Load decisions…<span>Lay a saved decisions file over this review</span></button></div></details>
-    <a class="btn plain" id="b-activity" href="/activity" target="_blank" rel="noopener" title="Who has joined, how much each person has checked and changed, and when (opens in a new tab)">Activity <span class="caret" aria-hidden="true">↗</span></a>
+    <a class="btn plain" id="b-activity" href="activity" target="_blank" rel="noopener" title="Who has joined, how much each person has checked and changed, and when (opens in a new tab)">Activity <span class="caret" aria-hidden="true">↗</span></a>
     <input type="file" id="x-file" accept=".json,application/json" hidden>
     </div>
   </header>
@@ -709,7 +719,7 @@ async function flush(leaving) {
   if (!me) return profile();
   sending = new Map(pend); pend.clear();
   const changes = [...sent(sending)];
-  saving = post('/api/save', { uid: me.uid, session, changes }, { keepalive: leaving === true })
+  saving = post('api/save', { uid: me.uid, session, changes }, { keepalive: leaving === true })
     .then(d => {
       failing = false;
       for (const k of d.kept) { const l = frames.get(k.frame) && frames.get(k.frame).labels.find(x => x.id === k.id); if (l) { l.rev = k.rev; l.by = me.name; if (k.at) l.at = k.at; } }
@@ -729,7 +739,7 @@ async function flush(leaving) {
       status('Saved'); if (d.theirs.length || (d.bad && d.bad.length)) refresh();
     })
     .catch(async e => {
-      if (e.status === 400) { sending = null; status('Not saved', true); load(await get('/api/all')); open(cur.id, true); say('The server refused that change: ' + esc(e.message)); return; }
+      if (e.status === 400) { sending = null; status('Not saved', true); load(await get('api/all')); open(cur.id, true); say('The server refused that change: ' + esc(e.message)); return; }
       for (const [fr, p] of sending) { const q = pending({ id: fr }); p.ids.forEach(i => q.ids.add(i)); q.done = q.done || p.done; }
       if (e.status === 401) { signedOut(); return; }
       failing = true; status('Not saved, retrying', true);
@@ -743,7 +753,7 @@ function* sent(m) {
     yield { frame: fr, done: p.done ? f.done : null, cut: p.done && f.done && isNum(f.done_cut) ? f.done_cut : null, labels: [...p.ids].map(id => f.labels.find(l => l.id === id)).filter(Boolean).map(l => ({ id: l.id, base: l.rev || 0, box: l.box, taxon: l.taxon, note: l.note || '', unsure: !!l.unsure, removed: !!l.removed, ok: !!l.ok })) };
   }
 }
-addEventListener('pagehide', () => { flush(true); navigator.sendBeacon('/api/bye', JSON.stringify({ session })); });
+addEventListener('pagehide', () => { flush(true); navigator.sendBeacon('api/bye', JSON.stringify({ session })); });
 addEventListener('beforeunload', e => { if (pend.size && failing) e.preventDefault(); });
 function doUndo() {
   const entry = undo.pop();
@@ -796,8 +806,8 @@ async function sync() {
   clearTimeout(syncTimer);
   try {
     if (me) {
-      const d = await post('/api/sync', { uid: me.uid, session, boot, seq, frame: mode === 'frame' && cur ? cur.id : '', sel: mode === 'frame' ? [...sel].slice(0, 3) : [] });
-      if (d.reload) { load(await get('/api/all')); setupCut(); refresh(); if (cur && mode === 'frame') open(cur.id, true); }
+      const d = await post('api/sync', { uid: me.uid, session, boot, seq, frame: mode === 'frame' && cur ? cur.id : '', sel: mode === 'frame' ? [...sel].slice(0, 3) : [] });
+      if (d.reload) { load(await get('api/all')); setupCut(); refresh(); if (cur && mode === 'frame') open(cur.id, true); }
       else { seq = d.seq; if (d.events.length) take(d.events); }
       if (isNum(d.cut) && d.cut !== cut && !cutPending && !cutSending) setCut(d.cut, false);
       if (JSON.stringify(d.favs) !== JSON.stringify(me.favs) && !favBusy) { me.favs = d.favs; favsChanged(); }
@@ -849,7 +859,7 @@ function profile(edit) {
 }
 $('who').onsubmit = async e => {
   e.preventDefault();
-  try { me = await post('/api/profile', { uid: me ? me.uid : null, name: $('name').value, email: $('email').value }); }
+  try { me = await post('api/profile', { uid: me ? me.uid : null, name: $('name').value, email: $('email').value }); }
   catch (err) { $('who-err').hidden = false; $('who-err').textContent = err.status === 400 ? 'Please check the form: ' + err.message + '.' : 'The server did not answer. Try again.'; return; }
   disk.set('uid', me.uid); $('start').hidden = true; signedIn(); flush(); sync();
 };
@@ -870,7 +880,7 @@ async function toggleStar(t) {
   const on = !starred(t), clean = { id: t.id || null, name: t.name, rank: t.rank || '' };
   me.favs = on ? [...me.favs, clean] : me.favs.filter(x => key(x) !== key(t));
   favsChanged(); favBusy++;
-  try { me.favs = (await post('/api/fav', { uid: me.uid, taxon: clean, on })).favs; } catch { status('Star not saved', true); }
+  try { me.favs = (await post('api/fav', { uid: me.uid, taxon: clean, on })).favs; } catch { status('Star not saved', true); }
   favBusy--; favsChanged();
 }
 function favsChanged() {
@@ -902,18 +912,27 @@ function setArm(t) {  // the next clicks on animals give this name
 
 /* ---- frames ---- */
 async function start() {
-  const [all, t] = await Promise.all([get('/api/all'), get('/taxa.json')]);
+  const [all, t] = await Promise.all([get('api/all'), get('taxa.json')]);
   taxa = t.taxa; taxa.forEach(x => byId.set(x.id, x)); taxa.forEach(known);
   for (const [id, [name, rank]] of Object.entries(t.above || {})) known({ id: +id, name, rank });
   for (const x of taxa) (x.line || []).forEach((id, k) => { const a = above.get(id); if (a && !a.line) a.line = x.line.slice(0, k); });
   load(all); learn(); setupCut(); $('b-vid').hidden = !hasVideo;
   document.title = title; $('title').textContent = title; $('title').title = title;
+  if (all.hub) siteTabs(all.hub);
   const uid = disk.get('uid');
-  if (uid) try { me = await post('/api/hello', { uid }); } catch (e) { if (e.status !== 401) throw e; }
+  if (uid) try { me = await post('api/hello', { uid }); } catch (e) { if (e.status !== 401) throw e; }
   cur = frames.get(order.find(id => !frames.get(id).done) || order[0]);
   route();
   if (me) signedIn(); else profile();
   sync();
+}
+// Several sites on one server: a tab for each, and one for the activity of all of them.
+function siteTabs(h) {
+  const here = h.sites.find(x => x.key === h.here);
+  $('sites').innerHTML = `<span class="hub-t">${esc(h.title)}</span>` + h.sites.map(x => `<a href="/s/${encodeURIComponent(x.key)}/"${x === here ? ' aria-current="page"' : ''}>${esc(x.name)}</a>`).join('')
+    + '<span class="gap"></span><a href="/activity" title="Who did what on every site, and on each">Activity, all sites</a>';
+  $('sites').hidden = false; document.body.classList.add('hub');
+  if (here) document.title = `${here.name} · ${h.title}`;
 }
 function route() {  // what the address says to show
   const h = decodeURIComponent(location.hash.slice(1));
@@ -936,14 +955,14 @@ function open(id, keep, routed) {  // keep: same frame again, leave the zoom and
   if (!same) { sel.clear(); hover = null; closePop(); colours = new Map(); }
   cur = f; cur.mapped = true;
   $('empty').hidden = true;
-  const im = $('img'), src = `/img/${id}.jpg?${built}`;
+  const im = $('img'), src = `img/${id}.jpg?${built}`;
   im.width = f.w; im.height = f.h; im.style.width = f.w + 'px'; im.style.height = f.h + 'px'; im.alt = `Frame ${id}`;
   if (im.getAttribute('src') !== src) im.src = src;
   if (!same) fit();
   if (mode === 'frame' && !routed) history.replaceState(null, '', frameHash(id));
   refresh();
   const O = navOrder(), nx = O[O.indexOf(id) + 1];
-  if (nx) new Image().src = `/img/${nx}.jpg?${built}`;
+  if (nx) new Image().src = `img/${nx}.jpg?${built}`;
 }
 const count = f => live(f).length;
 const hush = () => { if (!$('msg').dataset.stay) $('msg').hidden = true; };
@@ -965,7 +984,7 @@ function film() {
   const F = $('film'), on = cur ? cur.id : '', O = navOrder();
   if (F.children.length !== O.length || [...F.children].some((b, k) => b.dataset.id !== O[k])) F.replaceChildren(...O.map(id => {
     const b = document.createElement('button'); b.dataset.id = id; b.title = id;
-    b.innerHTML = `<img loading="lazy" src="/thumb/${id}.jpg?${built}" alt=""><span class="w"></span><span class="t"></span>`;
+    b.innerHTML = `<img loading="lazy" src="thumb/${id}.jpg?${built}" alt=""><span class="w"></span><span class="t"></span>`;
     b.onclick = () => { const again = walk && walk.kind === 'frame'; leaveWalk(); open(id); if (again) startWalk(); };
     return b;
   }));
@@ -1081,7 +1100,7 @@ function go(k) {
   const l = find(it.f, it.id);
   if (W.kind === 'cut') { if (l.removed && !showRemoved) setShowRemoved(true, true); if (belowCut(cur, l) && !showDropped) setShowDropped(true, true); }
   sel = new Set([l.id]); hover = null; look(l, W.kind !== 'frame' && (moved || first)); side(); openPop();
-  const nx = W.items[k + 1]; if (nx && nx.f !== it.f) new Image().src = `/img/${nx.f}.jpg?${built}`;
+  const nx = W.items[k + 1]; if (nx && nx.f !== it.f) new Image().src = `img/${nx.f}.jpg?${built}`;
 }
 function walkEnd() {
   if (walk.kind === 'tiles') { backToTiles(); return say('That was the last one.'); }
@@ -1488,7 +1507,7 @@ async function showHistory(f, l) {
   if (!box.hidden) { box.hidden = true; placePop(); return; }
   box.hidden = false; box.innerHTML = '<div class="v">Loading</div>'; placePop();
   let vs;
-  try { vs = ((await get('/api/history/' + encodeURIComponent(f.id))).labels || {})[l.id] || []; }
+  try { vs = ((await get('api/history/' + encodeURIComponent(f.id))).labels || {})[l.id] || []; }
   catch { box.innerHTML = '<div class="v">Could not load the history.</div>'; return; }
   if (picks()[0] && picks()[0].l !== l) return;
   const now = state(l);
@@ -1509,7 +1528,7 @@ async function showHistory(f, l) {
 function closeUp(f, l) {
   const d = $('close-up'); if (!d || d.hidden) return;
   const W = d.clientWidth || 318, H = d.clientHeight || 150, bw = l.box[2] - l.box[0], bh = l.box[3] - l.box[1], s = Math.min(W / (bw * 1.5), H / (bh * 1.5), 5);
-  d.style.backgroundImage = `url("/img/${f.id}.jpg?${built}")`; d.style.backgroundSize = `${f.w * s}px ${f.h * s}px`;
+  d.style.backgroundImage = `url("img/${f.id}.jpg?${built}")`; d.style.backgroundSize = `${f.w * s}px ${f.h * s}px`;
   d.style.backgroundPosition = `${W / 2 - (l.box[0] + l.box[2]) / 2 * s}px ${H / 2 - (l.box[1] + l.box[3]) / 2 * s}px`;
   d.style.filter = lit ? 'brightness(1.9) contrast(1.08)' : '';
 }
@@ -1769,7 +1788,7 @@ function setLower(on) {
 // The square around an animal (build.py's rule) and the picture for it: the ready-made one while the box is still inside it.
 function cropOf(f, l) {
   const c = l.crop, b = l.box;
-  if (c && b[0] >= c[0] && b[1] >= c[1] && b[2] <= c[0] + c[2] && b[3] <= c[1] + c[2]) return { c, src: `/crop/${f.id}/${l.id}.jpg?${built}` };
+  if (c && b[0] >= c[0] && b[1] >= c[1] && b[2] <= c[0] + c[2] && b[3] <= c[1] + c[2]) return { c, src: `crop/${f.id}/${l.id}.jpg?${built}` };
   const s = Math.round(Math.min(Math.max(1.7 * Math.max(b[2] - b[0], b[3] - b[1]), 72), Math.max(f.w, f.h)));
   const at = (lo, hi, n) => Math.round(s >= n ? (n - s) / 2 : Math.min(Math.max((lo + hi - s) / 2, 0), n - s));
   return { c: [at(b[0], b[2], f.w), at(b[1], b[3], f.h), s], src: null };
@@ -1786,7 +1805,7 @@ function paintTile(it) {
   if (d.dataset.c !== c) {
     d.dataset.c = c;
     const { c: [x, y, s], src } = cropOf(f, l), b = l.box;
-    d.querySelector('.pic').innerHTML = `${src ? `<img loading="lazy" draggable="false" src="${src}" alt="">` : ''}<svg viewBox="${x} ${y} ${s} ${s}">${src ? '' : `<image href="/img/${f.id}.jpg?${built}" width="${f.w}" height="${f.h}"/>`}${['under', 'line'].map(k => masked(l) ? `<path class="${k}" d="${outline(l)}"/>` : `<rect class="${k}" x="${b[0]}" y="${b[1]}" width="${b[2] - b[0]}" height="${b[3] - b[1]}"/>`).join('')}</svg>`;
+    d.querySelector('.pic').innerHTML = `${src ? `<img loading="lazy" draggable="false" src="${src}" alt="">` : ''}<svg viewBox="${x} ${y} ${s} ${s}">${src ? '' : `<image href="img/${f.id}.jpg?${built}" width="${f.w}" height="${f.h}"/>`}${['under', 'line'].map(k => masked(l) ? `<path class="${k}" d="${outline(l)}"/>` : `<rect class="${k}" x="${b[0]}" y="${b[1]}" width="${b[2] - b[0]}" height="${b[3] - b[1]}"/>`).join('')}</svg>`;
   }
   d.className = 'tile' + (out ? ' out' : moved ? ' moved' : '') + (tileSel.has(it.k) ? ' sel' : '') + (lastTile === it.k ? ' last' : '');
   d.querySelector('.sq').setAttribute('aria-checked', tileSel.has(it.k));
@@ -2024,11 +2043,11 @@ async function sendCut() {  // the cut, once a slider drag or a run of key press
   if (!cutPending) return;
   if (!me) return profile();
   const c = cut; cutPending = false;
-  try { cutSending = post('/api/cut', { uid: me.uid, session, cut: c }); await cutSending; cutSending = null; }
+  try { cutSending = post('api/cut', { uid: me.uid, session, cut: c }); await cutSending; cutSending = null; }
   catch (e) {
     cutSending = null;
     if (e.status === 401) return signedOut();
-    if (e.status === 400 || e.status === 403) { load(await get('/api/all')); setupCut(); refresh(); return say('The cut was not saved: ' + esc(e.message) + '.'); }
+    if (e.status === 400 || e.status === 403) { load(await get('api/all')); setupCut(); refresh(); return say('The cut was not saved: ' + esc(e.message) + '.'); }
     if (cut === c) { cutPending = true; cutTimer = setTimeout(sendCut, 4000); }
     status('Cut not saved', true);
   }
@@ -2166,7 +2185,7 @@ function galTile(it) {
   const shape = ['under', 'line'].map(c => masked(l) ? `<path class="${c}" d="${outline(l)}"/>` : `<rect class="${c}" x="${b[0]}" y="${b[1]}" width="${b[2] - b[0]}" height="${b[3] - b[1]}"/>`).join('');
   const tip = [`${l.taxon ? l.taxon.name : 'Needs a name'}`, `${scoreName} ${fmt(l.s)}`, l.removed ? 'removed' : low ? 'under the cut' : hand ? 'checked' : 'kept by the score', l.why || '', `frame ${f.id}`].filter(Boolean).join(' · ');
   return `<div class="tile${l.removed ? ' rem' : low ? ' drop' : ''}${hand ? ' hand' : ''}" data-k="${esc(it.k)}" tabindex="0" role="button" title="${esc(tip)}" aria-label="${esc(tip)}">`
-    + `<div class="pic">${src ? `<img loading="lazy" draggable="false" src="${src}" alt="">` : ''}<svg viewBox="${x} ${y} ${s} ${s}">${src ? '' : `<image href="/img/${f.id}.jpg?${built}" width="${f.w}" height="${f.h}"/>`}${shape}</svg></div>`
+    + `<div class="pic">${src ? `<img loading="lazy" draggable="false" src="${src}" alt="">` : ''}<svg viewBox="${x} ${y} ${s} ${s}">${src ? '' : `<image href="img/${f.id}.jpg?${built}" width="${f.w}" height="${f.h}"/>`}${shape}</svg></div>`
     + `<span class="sc">${fmt(l.s)}${hand ? ' ✓' : ''}</span><button class="ga ${k}" tabindex="-1" title="${k === 'x' ? 'Remove it' : k === 'keep' ? 'Keep it, whatever the cut' : 'Put it back'}" aria-label="${k === 'x' ? 'Remove it' : k === 'keep' ? 'Keep it' : 'Put it back'}">${k === 'x' ? '✕' : k === 'keep' ? '✓' : '↺'}</button>`
     + `${l.taxon ? `<div class="cap">${sci(l.taxon)}</div>` : ''}</div>`;
 }
@@ -2208,8 +2227,8 @@ $('x-file').onchange = async e => {
   let d; try { d = JSON.parse(await file.text()); } catch { return say(`${esc(file.name)} could not be read as JSON.`); }
   await flush(); await sendCut();
   try {
-    const r = await post('/api/decisions', { uid: me.uid, session, name: file.name, decisions: d });
-    load(await get('/api/all')); setupCut(); refresh(); if (mode === 'frame' && cur) open(cur.id, true);
+    const r = await post('api/decisions', { uid: me.uid, session, name: file.name, decisions: d });
+    load(await get('api/all')); setupCut(); refresh(); if (mode === 'frame' && cur) open(cur.id, true);
     say(`Loaded ${esc(file.name)}: ${plural(r.labels, 'label')} on ${plural(r.frames, 'frame')}${r.skipped ? `; ${r.skipped} matched no label here and ${r.skipped === 1 ? 'was' : 'were'} skipped` : ''}${isNum(r.cut) ? `; cut ${fmt(r.cut)}` : ''}${r.cut_ignored ? '; its cut was not used, as the cut here is fixed' : ''}.`, 'OK', () => {}, true);
   } catch (err) { say('The decisions were not loaded: ' + esc(err.message)); }
 };
@@ -2226,7 +2245,7 @@ function video() {
   if (!vid.hidden) return closeVideo();
   if (!cur.video) return say('No video for this frame.');
   setAdd(false); setArm(null); deselect(); speed = 0; $('p-speed').textContent = '1×';
-  vid.src = `/video/${cur.video}.mp4?${built}`; vid.hidden = false; $('b-vid').setAttribute('aria-pressed', true); draw(); bar();
+  vid.src = `video/${cur.video}.mp4?${built}`; vid.hidden = false; $('b-vid').setAttribute('aria-pressed', true); draw(); bar();
   vid.onloadedmetadata = () => { $('track').setAttribute('aria-valuemax', vid.duration.toFixed(1)); $('track').querySelector('.mark').style.left = 100 * cur.frame_at / vid.duration + '%'; toMark(); vid.addEventListener('seeked', () => { if (!vid.hidden) { vid.classList.add('on'); vid.play().catch(() => {}); } }, { once: true }); };
   vid.onerror = () => { if (!vid.hidden && vid.error) { closeVideo(); say('The video did not load.'); } };
 }
@@ -2275,7 +2294,7 @@ async function newFrame() {
   const shot = (w, h, q) => { const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(vid, 0, 0, w, h); return c.toDataURL('image/jpeg', q).split(',')[1]; };
   $('p-new').disabled = true;
   try {
-    const d = await post('/api/new', { uid: me.uid, session, from: cur.id, t, jpg: shot(cur.w, cur.h, 0.93), thumb: shot(240, Math.round(240 * cur.h / cur.w), 0.8) });
+    const d = await post('api/new', { uid: me.uid, session, from: cur.id, t, jpg: shot(cur.w, cur.h, 0.93), thumb: shot(240, Math.round(240 * cur.h / cur.w), 0.8) });
     const seen = disk.get('newtip'); disk.set('newtip', '1');
     leaveWalk(); reorder(d); open(d.id);
     if (!live().length) setAdd(true);
@@ -2285,7 +2304,7 @@ async function newFrame() {
 }
 async function dropFrame(id, removed) {
   await flush();
-  let d; try { d = await post('/api/new/' + id, { uid: me && me.uid, session, removed }); } catch { return say('The server refused that.'); }
+  let d; try { d = await post('api/new/' + id, { uid: me && me.uid, session, removed }); } catch { return say('The server refused that.'); }
   leaveWalk(); reorder(d);
   if (removed) { progress(); say('Frame removed', 'Undo', () => dropFrame(id, false)); } else open(id);
 }

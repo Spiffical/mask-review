@@ -145,13 +145,15 @@ def frame_checked(frame, cut):
 class Store:
     """A bundle and its review. mode: "fixed" (the cut is set when the server starts) or "tune" (reviewers move it)."""
 
-    def __init__(self, root, mode: str = "fixed", cut: float | None = None, edits: Path | None = None):
+    def __init__(self, root, mode: str = "fixed", cut: float | None = None, edits: Path | None = None,
+                 users: Path | None = None, users_lock=None):
+        """users, users_lock: a profile file and lock shared with other bundles (several sites on one server, hub.py)."""
         self.root = Path(root)
         if not (self.root / "index.json").exists():
             raise SystemExit(f"{self.root} is not a bundle (no index.json). Make one with `mask-review build` or `mask-review demo`.")
         self.edits = Path(edits) if edits else self.root / "edits"
         self.new = self.edits / "new"
-        self.users_path = self.edits / "users.json"
+        self.users_path = Path(users) if users else self.edits / "users.json"
         self.history = History(self.edits / "history.jsonl")  # who changed what and when, read back (activity.py)
         self.index = json.loads((self.root / "index.json").read_text())
         self.ids = {f["id"] for f in self.index["frames"]}
@@ -159,6 +161,7 @@ class Store:
         self.videos = {name for name in (f.get("clip") or f["id"] for f in self.index["frames"])
                        if (self.root / "video" / f"{name}.mp4").exists()}
         self.lock = threading.RLock()
+        self.users_lock = users_lock or self.lock
         self.boot = secrets.token_hex(6)
         self.events = collections.deque(maxlen=4000)
         self.people = {}
@@ -273,7 +276,7 @@ class Store:
             raise ValueError("a name is needed")
         if email and not EMAIL.fullmatch(email):
             raise ValueError("that is not an email address")
-        with self.lock:
+        with self.users_lock:
             u = self.users()
             uid = next((k for k, v in u.items() if email and v.get("email", "").lower() == email.lower()), None)
             if not uid and isinstance(body.get("uid"), str) and body["uid"] in u:
@@ -287,7 +290,7 @@ class Store:
         t = clean_taxon(body.get("taxon"))
         if t is None:
             raise ValueError("taxon")
-        with self.lock:
+        with self.users_lock:
             u = self.users()
             if not isinstance(body.get("uid"), str) or body["uid"] not in u:
                 raise Unknown

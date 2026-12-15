@@ -7,6 +7,7 @@
     mask-review serve B                             the review at the bundle's cut, fixed
     mask-review serve B --cut 70                    ... at another fixed cut
     mask-review serve B --tune                      the review with full control of the cut
+    mask-review hub SITES.json                      several bundles on one server, a tab each, one activity page
     mask-review export B --coco out.json --csv out.csv [--decisions F]
     mask-review taxa NAME ... [--names F] [--map F] --out taxa.json
 
@@ -37,6 +38,11 @@ def cmd_serve(a):
     from . import server
     server.serve(a.bundle, mode="tune" if a.tune else "fixed", cut=a.cut, port=a.port or 8780, bind=a.bind,
                  open_browser=a.open, port_given=a.port is not None, edits=a.edits)
+
+
+def cmd_hub(a):
+    from . import server
+    server.serve_hub(a.sites, port=a.port or 8780, bind=a.bind, open_browser=a.open, port_given=a.port is not None)
 
 
 def cmd_demo(a):
@@ -137,6 +143,13 @@ def main(argv=None):
     _serve_args(p)
     p.add_argument("--open", action="store_true", help="open the page in the browser")
     p.set_defaults(fn=cmd_serve)
+
+    p = sub.add_parser("hub", help="serve several bundles on one server, a tab each (see mask_review/hub.py for SITES.json)")
+    p.add_argument("sites", type=Path, help="a JSON file naming the sites and their bundles")
+    p.add_argument("--port", type=int, default=None, help="port (default 8780, or the next free one)")
+    p.add_argument("--bind", default="127.0.0.1", help="address to listen on (default 127.0.0.1: this computer only; 0.0.0.0 for a team)")
+    p.add_argument("--open", action="store_true", help="open the page in the browser")
+    p.set_defaults(fn=cmd_hub)
 
     p = sub.add_parser("demo", help="build a synthetic bundle and open it")
     p.add_argument("--out", default="mask-review-demo", help="where to build it (default ./mask-review-demo)")

@@ -177,6 +177,31 @@ in `edits/users.json` on the server and never appears in the page, the exports o
 `--edits DIR` keeps the reviewers' work outside the bundle, for a bundle on a read-only drive. See
 [docs/team-server.md](docs/team-server.md) for keeping a server running and backing up the work.
 
+### Several sites on one server
+
+A survey with several sites, or several batches, can be one page with a tab for each. List them in a file:
+
+```json
+{"title": "Canyon survey",
+ "sites": [{"key": "upper", "name": "Upper slope", "bundle": "upper/review"},
+           {"key": "mid", "name": "Mid-slope", "bundle": "mid/review", "cut": 70}]}
+```
+
+```bash
+mask-review hub sites.json --bind 0.0.0.0 --port 8780
+```
+
+Paths are relative to the file. A site may also give `"tune": true` and `"edits"`, as `serve` takes them. Each site is
+at `/s/<key>/` and keeps its own review in its own `edits/`, so a bundle reviewed on its own before carries on where it
+was. The reviewers are one list for all sites, `users.json` beside the file: whoever signs in on one site is signed in
+on every one, and the profiles each site already had are added to it when the server starts. **Activity** shows every
+site together, with a table of each site's progress, the changes per day by person or by site, and the site of each
+change; or one site at a time. Its CSV gains a `site` column.
+
+To bring together reviews that people already have open on ports of their own, give each site its old `"port"` and the
+hub one of those ports. The hub answers on all of them: a page left open keeps saving, and an old link opens the site's
+tab. Stop the old servers first, since two servers must never write the same review.
+
 ## Names
 
 The name search looks in the bundle's name list first and then asks WoRMS itself, from the reviewer's browser. An old
