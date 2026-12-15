@@ -26,6 +26,8 @@ import threading
 import time
 from pathlib import Path
 
+from .activity import History
+
 ID = r"[A-Za-z0-9_.-]{1,80}"
 LABEL_ID = re.compile(r"m\d{1,7}")
 NEW_ID = re.compile(r"x[0-9a-z]{4,24}")
@@ -143,19 +145,23 @@ def frame_checked(frame, cut):
 class Store:
     """A bundle and its review. mode: "fixed" (the cut is set when the server starts) or "tune" (reviewers move it)."""
 
-    def __init__(self, root, mode: str = "fixed", cut: float | None = None, edits: Path | None = None):
+    def __init__(self, root, mode: str = "fixed", cut: float | None = None, edits: Path | None = None,
+                 users: Path | None = None, users_lock=None):
+        """users, users_lock: a profile file and lock shared with other bundles (several sites on one server, hub.py)."""
         self.root = Path(root)
         if not (self.root / "index.json").exists():
             raise SystemExit(f"{self.root} is not a bundle (no index.json). Make one with `mask-review build` or `mask-review demo`.")
         self.edits = Path(edits) if edits else self.root / "edits"
         self.new = self.edits / "new"
-        self.users_path = self.edits / "users.json"
+        self.users_path = Path(users) if users else self.edits / "users.json"
+        self.history = History(self.edits / "history.jsonl")  # who changed what and when, read back (activity.py)
         self.index = json.loads((self.root / "index.json").read_text())
         self.ids = {f["id"] for f in self.index["frames"]}
         self.by_id = {f["id"]: f for f in self.index["frames"]}
         self.videos = {name for name in (f.get("clip") or f["id"] for f in self.index["frames"])
                        if (self.root / "video" / f"{name}.mp4").exists()}
         self.lock = threading.RLock()
+        self.users_lock = users_lock or self.lock
         self.boot = secrets.token_hex(6)
         self.events = collections.deque(maxlen=4000)
         self.people = {}
@@ -270,7 +276,7 @@ class Store:
             raise ValueError("a name is needed")
         if email and not EMAIL.fullmatch(email):
             raise ValueError("that is not an email address")
-        with self.lock:
+        with self.users_lock:
             u = self.users()
             uid = next((k for k, v in u.items() if email and v.get("email", "").lower() == email.lower()), None)
             if not uid and isinstance(body.get("uid"), str) and body["uid"] in u:
@@ -284,7 +290,7 @@ class Store:
         t = clean_taxon(body.get("taxon"))
         if t is None:
             raise ValueError("taxon")
-        with self.lock:
+        with self.users_lock:
             u = self.users()
             if not isinstance(body.get("uid"), str) or body["uid"] not in u:
                 raise Unknown
@@ -379,14 +385,14 @@ class Store:
                         refused.setdefault(fr, []).append(i)
                         continue
                     e["labels"][i] = wrote[i] = dict(x, rev=rev + 1, by=by, user=uid, at=t)
-                    kept.append(dict(frame=fr, id=i, rev=rev + 1))
+                    kept.append(dict(frame=fr, id=i, rev=rev + 1, at=t))
                 if done is not None:
                     e.update(done=done, by=by, user=uid, at=t, done_cut=cut if done else None)
                 if not wrote and done is None:
                     continue
                 self.log(frame=fr, address=address, user=uid, by=by, done=done, labels=wrote, **({"why": why} if why else {}))
                 write(self.edits / f"{fr}.json", json.dumps(e))
-                self.emit(session=session, by=by, frame=fr, done=e["done"], done_by=e["by"], done_cut=e.get("done_cut"),
+                self.emit(session=session, by=by, frame=fr, done=e["done"], done_by=e["by"], done_at=e["at"], done_cut=e.get("done_cut"),
                           labels=[self.added(i, x) for i, x in wrote.items()])
             return dict(kept=kept, theirs=[dict(frame=fr, refused=ids, labels=self.merged(fr)["labels"]) for fr, ids in refused.items()],
                         bad=[dict(frame=fr, refused=[b["id"] for b in bs], errors=[b["error"] for b in bs], labels=self.merged(fr)["labels"])
@@ -499,7 +505,7 @@ class Store:
         video = bool(self.videos)
         head = ["frame", "image", "frame_checked", "checked_by", "label", "status", "kept", "score", "cut", "x", "y", "width", "height",
                 "scientific_name", "aphia_id", "rank", "agent_label", "not_sure", "note", "what_changed", "found_by", "label_checked",
-                "label_by", "agent_reason"]
+                "label_by", "label_changed_at", "agent_reason"]
         extra = [k for k in ("time", "depth", "dive") if any(k in self.base(f["id"]) for f in self.index["frames"][:20])]
         head += extra + (["clip", "clip_time_s", "new_frame"] if video else [])
         w.writerow(head)
@@ -511,7 +517,7 @@ class Store:
                        "yes" if kept(f, lab, cut) else "no", lab.get("s", ""), "" if cut is None else cut, x0, y0, round(x1 - x0, 1),
                        round(y1 - y0, 1), t.get("name", ""), t.get("id") or "", t.get("rank", ""), lab.get("agent", ""),
                        "yes" if lab.get("unsure") else "", lab.get("note", ""), what(lab), lab.get("made", ""),
-                       "yes" if checked(f, lab) else "no", lab.get("by", ""), lab.get("why", "")]
+                       "yes" if checked(f, lab) else "no", lab.get("by", ""), lab.get("at", "") if lab.get("rev") else "", lab.get("why", "")]
                 row += [f.get(k, "") for k in extra]
                 if video:
                     row += [f.get("clip", ""), f.get("frame_at", ""), "yes" if f.get("new") else ""]
@@ -562,6 +568,7 @@ class Store:
                                  attributes=dict(label=lab["id"], score=lab.get("s"), change=change, checked=checked(f, lab),
                                                  not_sure=bool(lab.get("unsure")), note=lab.get("note", ""), found_by=lab.get("made", ""),
                                                  agent_label=lab.get("agent", ""), agent_reason=lab.get("why", ""), by=lab.get("by", ""),
+                                                 changed_at=lab.get("at", "") if lab.get("rev") else "",
                                                  **({"source_id": lab["src"]} if "src" in lab else {}))))
         info = dict(description=f"{self.index.get('title', '')}: the labels kept after review", exported=now(), bundle=self.index.get("uid"),
                     source=self.index.get("source", {}), score=self.index.get("score"), cut=cut, mode=self.mode, frames=n_frames,

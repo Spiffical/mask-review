@@ -17,6 +17,15 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { height: 100%; }
+/* Several sites on one server (mask-review hub): a tab each, above the page */
+body.hub { display: flex; flex-direction: column; }
+body.hub #app { flex: 1 1 auto; min-height: 0; height: auto; }
+#sites { flex: none; display: flex; align-items: stretch; gap: 2px; min-height: 40px; padding: 0 10px; background: var(--bg); border-bottom: 1px solid var(--line); overflow-x: auto; }
+#sites .hub-t { align-self: center; color: var(--ink); font-weight: 600; font-size: 0.9rem; margin-right: 14px; padding-right: 14px; border-right: 1px solid var(--line); white-space: nowrap; }
+#sites a { display: flex; align-items: center; padding: 0 14px; color: var(--muted); text-decoration: none; font-size: 0.95rem; border-bottom: 2px solid transparent; white-space: nowrap; }
+#sites a:hover { color: var(--ink); }
+#sites a[aria-current="page"] { color: var(--ink); font-weight: 600; border-bottom-color: var(--accent); }
+#sites .gap { flex: 1 1 auto; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 400 15px/1.45 var(--sans); overflow: hidden; }
 button, input { font: inherit; color: inherit; }
 button { cursor: pointer; }
@@ -28,11 +37,33 @@ kbd { font: 500 0.78rem var(--mono); border: 1px solid var(--line); border-radiu
 #app { height: 100%; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) 340px; position: relative; }
 header { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
 header h1 { font-size: 1rem; font-weight: 600; min-width: 0; max-width: 24ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-header .grow { flex: 1 1 auto; }
+.hg { display: flex; align-items: center; gap: 8px 10px; min-width: 0; }
+.h-where { order: 1; }
+.h-people { order: 2; margin-left: auto; gap: 8px; }
+.h-break { order: 3; flex-basis: 100%; height: 0; }
+.h-progress { order: 4; }
+.h-tools { order: 5; margin-left: auto; }
+@media (min-width: 1720px) {  /* room for one row: where, progress ... tools, people */
+  .h-break { display: none; }
+  .h-progress { order: 2; }
+  .h-tools { order: 3; }
+  .h-people { order: 4; margin-left: 14px; padding-left: 14px; border-left: 1px solid var(--line); }
+}
+@media (max-width: 1279px) { header .btn kbd { display: none; } }  /* the keys stay in each button's tooltip */
 header .btn { padding: 5px 9px; }
 .num { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 0.9rem; white-space: nowrap; }
-#bar { width: 64px; height: 6px; border-radius: 3px; background: var(--raise); overflow: hidden; }
-#bar div { height: 100%; background: var(--accent); width: 0; }
+.tally { display: inline-flex; align-items: center; gap: 12px; padding: 4px 14px 4px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); white-space: nowrap; font-size: 0.88rem; line-height: 1; }
+.tally .lbl { font-size: 0.7rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.tally .tl { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; cursor: default; }
+.tally .sep { width: 1px; align-self: stretch; background: var(--line); }
+.tally b { font-weight: 650; color: var(--ink); }
+.tally .of, .tally .u { color: var(--muted); }
+.tally .u { margin-left: 1px; }
+.ring { width: 18px; height: 18px; flex: none; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke-width: 3; }
+.ring .trk { stroke: var(--line); }
+.ring .arc { stroke: var(--accent); stroke-linecap: round; stroke-dasharray: 44 44; stroke-dashoffset: 44; transition: stroke-dashoffset .5s ease; }
+.tally .tl.full b { color: var(--accent); }
 .btn { border: 1px solid var(--line); background: var(--raise); border-radius: 7px; padding: 6px 12px; min-height: 36px; }
 .btn:hover { border-color: var(--accent); }
 .btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
@@ -43,20 +74,31 @@ header .btn { padding: 5px 9px; }
 .ck { display: flex; gap: 6px; align-items: center; font-size: 0.9rem; white-space: nowrap; }
 .ck.off { opacity: 0.45; }
 .switch { display: flex; }
+.seg { display: flex; border-radius: 7px; }
+.seg .btn { border-radius: 0; }
+.seg .btn:first-child { border-radius: 7px 0 0 7px; }
+.seg .btn + .btn { border-left-width: 0; }
+.seg .btn:last-child, .seg .btn:has(+ .btn[hidden]), #app:not([data-mode="frame"]) .seg .btn:has(+ .frame-only) { border-radius: 0 7px 7px 0; }  /* the last one shown */
+.caret { font-size: 0.75em; color: var(--muted); margin-left: 2px; }
+a.btn { display: inline-flex; align-items: center; text-decoration: none; color: inherit; }
+a.btn.plain { color: var(--muted); }
+#b-who { display: inline-flex; align-items: center; gap: 7px; color: var(--ink); }
+#b-who .me { width: 24px; height: 24px; border-radius: 50%; display: inline-grid; place-items: center; font: 600 0.66rem var(--sans); color: #06141a; flex: none; }
 .switch .btn:first-child { border-radius: 7px 0 0 7px; }
 .switch .btn:last-child { border-radius: 0 7px 7px 0; border-left: 0; }
 #app:not([data-mode="frame"]) .frame-only { display: none; }
 #app[data-mode="frame"] .tiles-only { display: none; }
 #people { display: flex; }
 .av { width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--panel); margin-left: -6px; padding: 0; font: 600 0.72rem var(--sans); color: #06141a; }
-#export { position: relative; }
-#export summary { list-style: none; cursor: pointer; }
-#export summary::-webkit-details-marker { display: none; }
-#export .menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 12; width: 270px; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 6px; box-shadow: 0 10px 30px rgba(0,0,0,.6); display: grid; }
-#export .menu a, #export .menu .mi { color: inherit; text-decoration: none; padding: 8px 10px; border-radius: 6px; border: 0; background: none; text-align: left; font: inherit; }
-#export .menu a:hover, #export .menu .mi:hover { background: var(--raise); }
-#export .menu span { display: block; color: var(--muted); font-size: 0.82rem; }
-#export .menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 6px; width: auto; }
+.dd { position: relative; }
+.dd summary { list-style: none; cursor: pointer; }
+.dd summary::-webkit-details-marker { display: none; }
+.dd .menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 12; width: min(270px, calc(100vw - 16px)); overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 6px; box-shadow: 0 10px 30px rgba(0,0,0,.6); display: grid; }
+.dd .menu a, .dd .menu .mi { color: inherit; text-decoration: none; padding: 8px 10px; border-radius: 6px; border: 0; background: none; text-align: left; font: inherit; }
+.dd .menu a:hover, .dd .menu .mi:hover { background: var(--raise); }
+.dd .menu .mh { font-size: 0.7rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding: 8px 10px 2px; }
+.dd .menu span { display: block; color: var(--muted); font-size: 0.82rem; }
+.dd .menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 6px; width: auto; }
 #status { min-width: 7ch; text-align: right; }
 #status.bad { color: var(--bad); }
 
@@ -77,6 +119,9 @@ header .btn { padding: 5px 9px; }
 #over .hover { fill-opacity: 0.42; stroke-width: 3; }
 #over .sel { fill-opacity: 0.1; }
 #over .seen { fill-opacity: 0.07; stroke-width: 1.25; }
+#over .other { fill-opacity: 0.05; stroke-opacity: 0.4; }  /* going through one name's frames: the other animals */
+#over .focus { fill-opacity: 0.34; stroke-width: 2.6; }  /* and the name's own */
+#over .ping { fill: none; stroke-width: 2; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }  /* a ring around one too small to spot */
 #over .them { fill: none; stroke-width: 2; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; }
 #over .handle { fill: #fff; stroke: #000; stroke-width: 1; pointer-events: all; }
 #over text { font: 600 13px var(--sans); paint-order: stroke; stroke: rgba(0,0,0,.85); stroke-width: 4px; stroke-linejoin: round; }
@@ -121,6 +166,14 @@ header .btn { padding: 5px 9px; }
 
 /* Name box beside the animal */
 #pop { position: absolute; width: 320px; max-height: calc(100% - 16px); overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.6); z-index: 3; cursor: default; user-select: text; -webkit-user-select: text; }
+#pop:not(.dock) { resize: both; min-width: 260px; min-height: 140px; max-width: calc(100% - 16px); }  /* the corner sizes it */
+#pop .grip { position: sticky; top: 0; z-index: 2; height: 18px; display: flex; align-items: center; justify-content: center; background: var(--panel); cursor: grab; touch-action: none; }
+#pop .grip::before { content: ''; width: 38px; height: 4px; border-radius: 2px; background: var(--line); }
+#pop .grip:hover::before, #pop.moving .grip::before { background: var(--accent); }
+#pop.moving, #pop.moving .grip { cursor: grabbing; user-select: none; -webkit-user-select: none; }
+#pop .grip .unpark { position: absolute; right: 4px; top: 1px; border: 0; background: none; color: var(--muted); font-size: 0.78rem; padding: 0 4px; line-height: 16px; cursor: pointer; }
+#pop .grip .unpark:hover { color: var(--accent); }
+#pop.dock .grip { display: none; }
 #pop.dock { position: static; width: 100%; max-height: none; height: 100%; border: 0; border-radius: 0; box-shadow: none; background: none; display: flex; flex-direction: column; }
 /* Docked, everything down to the note fits the panel: the picture's height follows the panel's (never the animal's text, so it stays
    put from one animal to the next), the matches take what is left, and only a very short panel scrolls. */
@@ -155,6 +208,14 @@ header .btn { padding: 5px 9px; }
 #pop .now b { font-weight: 600; }
 #pop .src { color: var(--muted); font-size: 0.85rem; }
 #pop .state { border: 1px dashed var(--line); border-radius: 7px; padding: 6px 8px; font-size: 0.88rem; color: var(--muted); }
+#pop .hist-b { padding: 0 4px; min-height: 0; font-size: 0.85rem; text-decoration: underline; text-underline-offset: 2px; }
+#pop .hist { border: 1px solid var(--line); border-radius: 7px; font-size: 0.85rem; max-height: 220px; overflow-y: auto; }
+#pop .hist div { display: flex; gap: 8px; align-items: baseline; padding: 5px 8px; border-top: 1px solid var(--line); }
+#pop .hist div:first-child { border-top: 0; }
+#pop .hist .v { color: var(--muted); font-variant-numeric: tabular-nums; flex: none; }
+#pop .hist .t { flex: 1 1 auto; min-width: 0; }
+#pop .hist .now-v { color: var(--accent); font-size: 0.8rem; flex: none; }
+#pop .hist .btn { padding: 1px 8px; min-height: 0; font-size: 0.8rem; flex: none; }
 #pop .state .btn { margin-left: 4px; min-height: 30px; padding: 2px 10px; font-size: 0.88rem; }
 #over .act text { font: 700 15px var(--sans); fill: #fff; stroke: none; text-anchor: middle; dominant-baseline: central; }
 #q, #note { width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px; }
@@ -163,7 +224,9 @@ header .btn { padding: 5px 9px; }
 .hit { display: flex; align-items: center; border-radius: 6px; }
 .hit.on, .hit:hover { background: var(--raise); }
 .hit .pick { flex: 1 1 0; min-width: 0; border: 0; background: none; text-align: left; padding: 5px 8px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; }
-#hits .why { color: var(--muted); font-size: 0.8rem; white-space: nowrap; }
+.hit .pick > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+#hits .why { color: var(--muted); font-size: 0.8rem; white-space: nowrap; max-width: 12em; overflow: hidden; text-overflow: ellipsis; }
+#hits .why.long { grid-column: 1 / -1; grid-row: 2; max-width: none; white-space: normal; }
 #hits .sub { grid-column: 1 / -1; color: var(--muted); font-size: 0.8rem; }
 #hits .none { color: var(--muted); font-size: 0.85rem; padding: 4px 8px; }
 #pop .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -195,8 +258,21 @@ aside .foot { border-top: 1px solid var(--line); }
 .g .sw.need { background: none !important; border: 2px dashed var(--need); }
 .g .c { font-variant-numeric: tabular-nums; color: var(--muted); }
 .g .sub { grid-column: 2 / -1; color: var(--muted); font-size: 0.8rem; }
+/* the names in the tiles' list: checked of all, for the animals and for the frames they are in */
+.g.two .sub { grid-column: 2; }
+.g .cc { grid-column: 3; grid-row: 1 / span 2; display: grid; justify-items: end; gap: 2px; font-size: 0.78rem; line-height: 1.25; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.g .cc .full { color: var(--accent); }
 #done { width: 100%; min-height: 46px; font-size: 1.02rem; }
 .foot .nav { display: flex; gap: 8px; }
+/* going through the frames with one name */
+#only { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--accent); border-radius: 10px; background: color-mix(in srgb, var(--accent) 9%, transparent); }
+#only .oh { display: flex; align-items: center; gap: 8px; min-width: 0; margin-bottom: -4px; }
+#only .ow { font-size: 0.7rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+#only .onm { min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#only .onm .cm { font-weight: 400; color: var(--muted); }
+#o-x { margin-left: auto; flex: none; min-height: 28px; padding: 2px 9px; }
+#only .tally { justify-self: start; flex-wrap: wrap; row-gap: 6px; gap: 6px 14px; padding: 0; border: 0; background: none; }
+#only .num { font-size: 0.82rem; }
 .foot .nav .btn { flex: 1 1 0; }
 
 /* Frames */
@@ -218,15 +294,19 @@ aside .foot { border-top: 1px solid var(--line); }
 #tiles { grid-column: 1; grid-row: 2 / 4; z-index: 6; background: var(--bg); display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); min-width: 0; min-height: 0; position: relative; }
 #app:not([data-mode="frame"]) aside { grid-row: 2 / 4; grid-column: 2; z-index: 6; }
 .thead { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; padding: 9px 14px; border-bottom: 1px solid var(--line); }
-.thead .row1 { flex: 1 0 100%; min-width: 0; display: flex; align-items: center; gap: 12px; }
-.thead .tt { flex: 1 1 0; min-width: 0; }
+.thead .row1 { flex: 1 0 100%; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.thead .tt { flex: 1 1 240px; min-width: 0; }  /* the name keeps its room; the counts and the button go under it when narrow */
 .thead .tt .num { font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #t-update { flex: none; } #t-update.none { visibility: hidden; }
+#t-frames { flex: none; }
+.thead .tally { flex: none; }
 .thead .tn { font-size: 1.1rem; font-weight: 600; line-height: 1.25; }
 .thead select, .thead input[type="range"] { accent-color: var(--accent); }
 .thead select { background: var(--raise); border: 1px solid var(--line); border-radius: 7px; color: inherit; font: inherit; padding: 6px 8px; min-height: 36px; max-width: 10em; }
 #t-size { width: 96px; }
-#grid { overflow: auto; padding: 0 14px 40px; }
+#grid { overflow: auto; padding: 0 14px 40px; position: relative; }
+#grid.dragging { user-select: none; -webkit-user-select: none; cursor: crosshair; }
+#grid .band { position: absolute; z-index: 3; border: 1.5px solid var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); border-radius: 3px; pointer-events: none; }
 #grid .none { color: var(--muted); padding: 42px 4px 0; margin: 0; }
 .tg { padding: 12px 0 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--tile, 168px), 100%), 1fr)); gap: 8px; grid-auto-rows: max-content; align-content: start; }
 .tg[data-head] { padding-top: 4px; }
@@ -332,39 +412,59 @@ aside .foot { border-top: 1px solid var(--line); }
   .tile .sq { opacity: 1; }
   .thead .tt .num { white-space: normal; }
   #pop { width: min(320px, calc(100% - 16px)); }
-  #bar { width: 90px; }
+  .hg { flex-wrap: wrap; }
+  .h-tools, .h-people { margin-left: 0; }
 }
 </style>
 </head>
 <body>
+<nav id="sites" aria-label="Sites" hidden></nav>
 <div id="app" data-mode="frame">
   <header>
+    <div class="hg h-where">
     <h1 id="title">Mask review</h1>
     <div class="switch" role="group" aria-label="What to look at">
       <button class="btn" id="b-frames" aria-pressed="true" title="One frame at a time">Frames</button>
       <button class="btn" id="b-tiles" aria-pressed="false" title="Every animal of one name, from every frame">Tiles <kbd>T</kbd></button>
       <button class="btn" id="b-cut" aria-pressed="false" title="Choose the cut: the scores of all labels, and the labels nearest the cut" hidden>Cut <kbd>C</kbd></button>
     </div>
-    <div id="bar" aria-hidden="true"><div></div></div>
-    <span class="num" id="progress"></span>
+    </div>
+    <div class="hg h-people">
+      <div id="people" aria-label="Also here"></div>
+      <button class="btn plain" id="b-who" title="Your profile: change your name or email, or switch to someone else"></button>
+      <span class="num" id="status" role="status"></span>
+    </div>
+    <span class="h-break" aria-hidden="true"></span>
+    <div class="hg h-progress">
+    <div class="tally" role="group" aria-label="Checked so far">
+      <span class="lbl">Checked</span>
+      <span class="tl" id="t-anim"><svg class="ring" viewBox="0 0 20 20" aria-hidden="true"><circle class="trk" cx="10" cy="10" r="7"/><circle class="arc" cx="10" cy="10" r="7"/></svg><span><b></b> <span class="of"></span> <span class="u">animals</span></span></span>
+      <span class="sep" aria-hidden="true"></span>
+      <span class="tl" id="t-frame"><svg class="ring" viewBox="0 0 20 20" aria-hidden="true"><circle class="trk" cx="10" cy="10" r="7"/><circle class="arc" cx="10" cy="10" r="7"/></svg><span><b></b> <span class="of"></span> <span class="u">frames</span></span></span>
+    </div>
     <div id="cutbox" hidden></div>
-    <span class="grow"></span>
-    <button class="btn" id="b-hide" aria-pressed="false" title="Hide or show the outlines (H)">Hide <kbd>H</kbd></button>
-    <button class="btn" id="b-names" aria-pressed="false" title="Write the name beside every animal">Names <kbd>N</kbd></button>
-    <button class="btn" id="b-lit" aria-pressed="false" title="Brighten the picture">Brighten <kbd>L</kbd></button>
-    <button class="btn frame-only" id="b-vid" aria-pressed="false" title="Play the video around this frame" hidden>Video <kbd>V</kbd></button>
-    <button class="btn" id="b-undo" title="Undo your last change">Undo <kbd>Z</kbd></button>
-    <details id="export"><summary class="btn plain">Export</summary><div class="menu">
-      <a href="/export/labels.coco.json?frames=all" data-export>COCO, all frames<span>The kept labels: exact masks, boxes, names with their AphiaIDs</span></a>
-      <a href="/export/labels.coco.json?frames=checked" data-export>COCO, checked frames<span>Only the frames marked right, for a training set</span></a>
-      <a href="/export/labels.coco.json?frames=all&amp;seg=polygon" data-export>COCO with polygons<span>All frames, outlines as polygons instead of masks</span></a>
-      <a href="/export/labels.csv" data-export>CSV<span>Every label: kept or not, its score, its name, what was changed</span></a>
-      <a href="/export/decisions.json" data-export>Decisions<span>Everything decided here, to keep or to load into another copy</span></a>
+    </div>
+    <div class="hg h-tools">
+    <div class="seg" role="group" aria-label="What the picture shows">
+      <button class="btn" id="b-hide" aria-pressed="false" title="Hide or show the outlines (H)">Hide <kbd>H</kbd></button>
+      <button class="btn" id="b-names" aria-pressed="false" title="Write the name beside every animal (N)">Names <kbd>N</kbd></button>
+      <button class="btn" id="b-lit" aria-pressed="false" title="Brighten the picture (L)">Brighten <kbd>L</kbd></button>
+      <button class="btn frame-only" id="b-vid" aria-pressed="false" title="Play the video around this frame (V)" hidden>Video <kbd>V</kbd></button>
+    </div>
+    <button class="btn" id="b-undo" title="Undo your last change (Z)">Undo <kbd>Z</kbd></button>
+    <details id="export" class="dd"><summary class="btn plain" title="Download the labels or the reviewers' work">Export <span class="caret" aria-hidden="true">▾</span></summary><div class="menu">
+      <div class="mh">Labels</div>
+      <a href="export/labels.coco.json?frames=all" data-export>COCO, all frames<span>The kept labels: exact masks, boxes, names with their AphiaIDs</span></a>
+      <a href="export/labels.coco.json?frames=checked" data-export>COCO, checked frames<span>Only the frames marked right, for a training set</span></a>
+      <a href="export/labels.coco.json?frames=all&amp;seg=polygon" data-export>COCO with polygons<span>All frames, outlines as polygons instead of masks</span></a>
+      <a href="export/labels.csv" data-export>CSV<span>One row per label: kept or not, its score, its name, who changed it last and when</span></a>
+      <div class="mh">Reviewers' work</div>
+      <a href="export/activity.csv" data-export>Every change (CSV)<span>One row per change: who made it, when, and what it changed</span></a>
+      <a href="export/decisions.json" data-export>Decisions<span>Everything decided here, to keep or to load into another copy</span></a>
       <hr><button type="button" class="mi" id="x-load">Load decisions…<span>Lay a saved decisions file over this review</span></button></div></details>
+    <a class="btn plain" id="b-activity" href="activity" target="_blank" rel="noopener" title="Who has joined, how much each person has checked and changed, and when (opens in a new tab)">Activity <span class="caret" aria-hidden="true">↗</span></a>
     <input type="file" id="x-file" accept=".json,application/json" hidden>
-    <div id="people" aria-label="Also here"></div>
-    <button class="btn plain" id="b-who" title="Your profile"></button>
-    <span class="num" id="status" role="status"></span>
+    </div>
   </header>
 
   <div id="view">
@@ -390,7 +490,9 @@ aside .foot { border-top: 1px solid var(--line); }
 
   <section id="tiles" hidden aria-label="Tiles">
     <div class="thead">
-      <div class="row1"><div class="tt"><div class="tn" id="t-name"></div><div class="num" id="t-sub"></div></div><button class="btn" id="t-update"></button></div>
+      <div class="row1"><div class="tt"><div class="tn" id="t-name"></div><div class="num" id="t-sub"></div></div><button class="btn" id="t-update"></button>
+        <div class="tally" role="group" aria-label="Checked, for this name in all frames"><span class="lbl">Checked</span><span class="tl" id="tt-anim"><svg class="ring" viewBox="0 0 20 20" aria-hidden="true"><circle class="trk" cx="10" cy="10" r="7"/><circle class="arc" cx="10" cy="10" r="7"/></svg><span><b></b> <span class="of"></span> <span class="u">animals</span></span></span><span class="sep" aria-hidden="true"></span><span class="tl" id="tt-frame"><svg class="ring" viewBox="0 0 20 20" aria-hidden="true"><circle class="trk" cx="10" cy="10" r="7"/><circle class="arc" cx="10" cy="10" r="7"/></svg><span><b></b> <span class="of"></span> <span class="u">frames</span></span></span></div>
+        <button class="btn" id="t-frames" title="Open each frame with this name in turn, with only these animals to check">Go through its frames</button></div>
       <label class="ck" id="t-lower-l" title="Also show every species, genus and family that lies under this name in WoRMS"><input type="checkbox" id="t-lower">Include lower taxa</label>
       <label class="ck"><input type="checkbox" id="t-open">Unchecked only</label>
       <select id="t-scope" aria-label="Which frames"><option value="all">All frames</option><option value="frame">This frame</option></select>
@@ -413,6 +515,12 @@ aside .foot { border-top: 1px solid var(--line); }
   <aside>
     <div class="pane" id="a-frame">
       <div class="top">
+        <div id="only" hidden role="group" aria-label="Going through the frames with one name">
+          <div class="oh"><span class="ow">Frames with</span><button class="btn plain" id="o-x" title="Show every frame again">✕ All frames</button></div>
+          <div class="onm" id="o-name"></div>
+          <div class="tally"><span class="tl" id="o-frame"><svg class="ring" viewBox="0 0 20 20" aria-hidden="true"><circle class="trk" cx="10" cy="10" r="7"/><circle class="arc" cx="10" cy="10" r="7"/></svg><span><b></b> <span class="of"></span> <span class="u">frames</span></span></span><span class="sep" aria-hidden="true"></span><span class="tl" id="o-anim"><svg class="ring" viewBox="0 0 20 20" aria-hidden="true"><circle class="trk" cx="10" cy="10" r="7"/><circle class="arc" cx="10" cy="10" r="7"/></svg><span><b></b> <span class="of"></span> <span class="u">animals</span></span></span></div>
+          <div class="num" id="o-at"></div>
+        </div>
         <button class="btn" id="b-walk" title="Look at every animal in this frame, one after the other">Go through them <kbd>S</kbd></button>
         <button class="btn" id="b-add" aria-pressed="false">Add a missing animal <kbd>B</kbd></button>
         <div class="facts" id="facts"></div>
@@ -422,6 +530,7 @@ aside .foot { border-top: 1px solid var(--line); }
       <div class="scroll"><div id="favs"></div><div id="list"></div></div>
       <div class="foot">
         <button class="btn go" id="done">Frame is right</button>
+        <button class="btn" id="done-all" hidden>Whole frame is right</button>
         <div class="nav"><button class="btn" id="prev">Previous <kbd>←</kbd></button><button class="btn" id="next">Next <kbd>→</kbd></button></div>
       </div>
     </div>
@@ -453,7 +562,7 @@ aside .foot { border-top: 1px solid var(--line); }
     <ul id="start-how">
       <li><b>Go through a frame:</b> press <kbd>S</kbd>. Each animal comes up in turn; Enter if it is right, a number key or a typed name if not, Delete if it isn’t an animal.</li>
       <li><b>Remove a wrong label:</b> point at it and click its ✕ (or press <kbd>X</kbd>).</li>
-      <li><b>Go through one kind:</b> press <kbd>T</kbd> for tiles of every animal with the same name. Click one to see it in its frame; Esc brings you back to the same place.</li>
+      <li><b>Go through one kind:</b> press <kbd>T</kbd> for tiles of every animal with the same name. Click one to see it in its frame; Esc brings you back to the same place. Drag across tiles to select several and name or check them together.</li>
       <li id="start-cut" hidden><b>Choose the cut:</b> press <kbd>C</kbd> for the scores of all labels and the ones nearest the cut; <kbd>J</kbd> and <kbd>K</kbd> move it.</li>
       <li><b>Star the names you use most</b> (☆). They get the number keys 1 to 9.</li>
       <li><b>Fix a box</b> by dragging its corners. <kbd>B</kbd> adds a missing animal.</li>
@@ -592,8 +701,9 @@ function commit(fs, undoing) {
       if (s === was) continue;
       entry.push({ f: f.id, id: l.id, before: was === undefined ? null : was, after: s });
       f.mark.set(l.id, s); pending(f).ids.add(l.id);
+      if (me) { l.by = me.name; l.at = new Date().toISOString().slice(0, 19) + 'Z'; }  // shown at once; the server's time follows the save
     }
-    if (f.done !== f.markDone) { entry.push({ f: f.id, done: f.markDone }); f.markDone = f.done; if (f.done) { f.by = me ? me.name : ''; f.done_cut = cut; } else f.done_cut = null; pending(f).done = true; }
+    if (f.done !== f.markDone) { entry.push({ f: f.id, done: f.markDone }); f.markDone = f.done; if (f.done) { f.by = me ? me.name : ''; f.at = new Date().toISOString().slice(0, 19) + 'Z'; f.done_cut = cut; } else f.done_cut = null; pending(f).done = true; }
   }
   if (entry.length) {
     if (!undoing) { undo.push(entry); if (undo.length > 300) undo.shift(); }
@@ -609,10 +719,10 @@ async function flush(leaving) {
   if (!me) return profile();
   sending = new Map(pend); pend.clear();
   const changes = [...sent(sending)];
-  saving = post('/api/save', { uid: me.uid, session, changes }, { keepalive: leaving === true })
+  saving = post('api/save', { uid: me.uid, session, changes }, { keepalive: leaving === true })
     .then(d => {
       failing = false;
-      for (const k of d.kept) { const l = frames.get(k.frame) && frames.get(k.frame).labels.find(x => x.id === k.id); if (l) { l.rev = k.rev; l.by = me.name; } }
+      for (const k of d.kept) { const l = frames.get(k.frame) && frames.get(k.frame).labels.find(x => x.id === k.id); if (l) { l.rev = k.rev; l.by = me.name; if (k.at) l.at = k.at; } }
       sending = null;
       for (const t of d.theirs) {
         const f = frames.get(t.frame), p = pend.get(t.frame); if (!f) continue;
@@ -629,7 +739,7 @@ async function flush(leaving) {
       status('Saved'); if (d.theirs.length || (d.bad && d.bad.length)) refresh();
     })
     .catch(async e => {
-      if (e.status === 400) { sending = null; status('Not saved', true); load(await get('/api/all')); open(cur.id, true); say('The server refused that change: ' + esc(e.message)); return; }
+      if (e.status === 400) { sending = null; status('Not saved', true); load(await get('api/all')); open(cur.id, true); say('The server refused that change: ' + esc(e.message)); return; }
       for (const [fr, p] of sending) { const q = pending({ id: fr }); p.ids.forEach(i => q.ids.add(i)); q.done = q.done || p.done; }
       if (e.status === 401) { signedOut(); return; }
       failing = true; status('Not saved, retrying', true);
@@ -643,7 +753,7 @@ function* sent(m) {
     yield { frame: fr, done: p.done ? f.done : null, cut: p.done && f.done && isNum(f.done_cut) ? f.done_cut : null, labels: [...p.ids].map(id => f.labels.find(l => l.id === id)).filter(Boolean).map(l => ({ id: l.id, base: l.rev || 0, box: l.box, taxon: l.taxon, note: l.note || '', unsure: !!l.unsure, removed: !!l.removed, ok: !!l.ok })) };
   }
 }
-addEventListener('pagehide', () => { flush(true); navigator.sendBeacon('/api/bye', JSON.stringify({ session })); });
+addEventListener('pagehide', () => { flush(true); navigator.sendBeacon('api/bye', JSON.stringify({ session })); });
 addEventListener('beforeunload', e => { if (pend.size && failing) e.preventDefault(); });
 function doUndo() {
   const entry = undo.pop();
@@ -696,8 +806,8 @@ async function sync() {
   clearTimeout(syncTimer);
   try {
     if (me) {
-      const d = await post('/api/sync', { uid: me.uid, session, boot, seq, frame: mode === 'frame' && cur ? cur.id : '', sel: mode === 'frame' ? [...sel].slice(0, 3) : [] });
-      if (d.reload) { load(await get('/api/all')); setupCut(); refresh(); if (cur && mode === 'frame') open(cur.id, true); }
+      const d = await post('api/sync', { uid: me.uid, session, boot, seq, frame: mode === 'frame' && cur ? cur.id : '', sel: mode === 'frame' ? [...sel].slice(0, 3) : [] });
+      if (d.reload) { load(await get('api/all')); setupCut(); refresh(); if (cur && mode === 'frame') open(cur.id, true); }
       else { seq = d.seq; if (d.events.length) take(d.events); }
       if (isNum(d.cut) && d.cut !== cut && !cutPending && !cutSending) setCut(d.cut, false);
       if (JSON.stringify(d.favs) !== JSON.stringify(me.favs) && !favBusy) { me.favs = d.favs; favsChanged(); }
@@ -719,11 +829,13 @@ function take(events) {
       const shown = mode === 'frame' && f === cur && sel.has(x.id);
       if (put(f, x) && shown) { again = true; if (x.removed) { sel.delete(x.id); say(`${esc(e.by)} removed that animal.`); } }
     }
-    if (!(pend.get(f.id) && pend.get(f.id).done) && !(sending && sending.get(f.id) && sending.get(f.id).done)) { f.done = f.markDone = e.done; f.by = e.done_by; f.done_cut = isNum(e.done_cut) ? e.done_cut : null; }
+    if (!(pend.get(f.id) && pend.get(f.id).done) && !(sending && sending.get(f.id) && sending.get(f.id).done)) { f.done = f.markDone = e.done; f.by = e.done_by; if (e.done_at) f.at = e.done_at; f.done_cut = isNum(e.done_cut) ? e.done_cut : null; }
   }
   refresh();
   if (again && !pop.hidden) { if (walk && !sel.size) go(walk.k); else if (!typed) openPop(); }
 }
+const whenF = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const when = s => { if (!s) return ''; const d = new Date(s); return isNaN(d) ? '' : whenF.format(d); };
 const personColour = s => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return `hsl(${h % 360} 75% 72%)`; };
 const initials = n => n.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || '?';
 function showPeople() {
@@ -747,14 +859,14 @@ function profile(edit) {
 }
 $('who').onsubmit = async e => {
   e.preventDefault();
-  try { me = await post('/api/profile', { uid: me ? me.uid : null, name: $('name').value, email: $('email').value }); }
+  try { me = await post('api/profile', { uid: me ? me.uid : null, name: $('name').value, email: $('email').value }); }
   catch (err) { $('who-err').hidden = false; $('who-err').textContent = err.status === 400 ? 'Please check the form: ' + err.message + '.' : 'The server did not answer. Try again.'; return; }
   disk.set('uid', me.uid); $('start').hidden = true; signedIn(); flush(); sync();
 };
 $('who-cancel').onclick = () => { $('start').hidden = true; };
 $('who-other').onclick = async () => { await flush(); me = null; disk.set('uid', null); disk.set('who', ''); $('b-who').textContent = ''; profile(); $('name').value = $('email').value = ''; $('name').focus(); };
 $('b-who').onclick = () => profile(!!me);
-function signedIn() { $('b-who').textContent = me.name; favsChanged(); }
+function signedIn() { $('b-who').innerHTML = `<i class="me" aria-hidden="true" style="background:${personColour(session)}">${esc(initials(me.name))}</i>${esc(me.name)}`; favsChanged(); }
 let favBusy = 0;
 const starred = t => !!(me && t && me.favs.some(x => key(x) === key(t)));
 function starBtn(t) {
@@ -768,7 +880,7 @@ async function toggleStar(t) {
   const on = !starred(t), clean = { id: t.id || null, name: t.name, rank: t.rank || '' };
   me.favs = on ? [...me.favs, clean] : me.favs.filter(x => key(x) !== key(t));
   favsChanged(); favBusy++;
-  try { me.favs = (await post('/api/fav', { uid: me.uid, taxon: clean, on })).favs; } catch { status('Star not saved', true); }
+  try { me.favs = (await post('api/fav', { uid: me.uid, taxon: clean, on })).favs; } catch { status('Star not saved', true); }
   favBusy--; favsChanged();
 }
 function favsChanged() {
@@ -800,24 +912,40 @@ function setArm(t) {  // the next clicks on animals give this name
 
 /* ---- frames ---- */
 async function start() {
-  const [all, t] = await Promise.all([get('/api/all'), get('/taxa.json')]);
+  const [all, t] = await Promise.all([get('api/all'), get('taxa.json')]);
   taxa = t.taxa; taxa.forEach(x => byId.set(x.id, x)); taxa.forEach(known);
   for (const [id, [name, rank]] of Object.entries(t.above || {})) known({ id: +id, name, rank });
   for (const x of taxa) (x.line || []).forEach((id, k) => { const a = above.get(id); if (a && !a.line) a.line = x.line.slice(0, k); });
   load(all); learn(); setupCut(); $('b-vid').hidden = !hasVideo;
   document.title = title; $('title').textContent = title; $('title').title = title;
+  if (all.hub) siteTabs(all.hub);
   const uid = disk.get('uid');
-  if (uid) try { me = await post('/api/hello', { uid }); } catch (e) { if (e.status !== 401) throw e; }
+  if (uid) try { me = await post('api/hello', { uid }); } catch (e) { if (e.status !== 401) throw e; }
   cur = frames.get(order.find(id => !frames.get(id).done) || order[0]);
   route();
   if (me) signedIn(); else profile();
   sync();
 }
+// Several sites on one server: a tab for each, and one for the activity of all of them.
+function siteTabs(h) {
+  const here = h.sites.find(x => x.key === h.here);
+  $('sites').innerHTML = `<span class="hub-t">${esc(h.title)}</span>` + h.sites.map(x => `<a href="/s/${encodeURIComponent(x.key)}/"${x === here ? ' aria-current="page"' : ''}>${esc(x.name)}</a>`).join('')
+    + '<span class="gap"></span><a href="/activity" title="Who did what on every site, and on each">Activity, all sites</a>';
+  $('sites').hidden = false; document.body.classList.add('hub');
+  if (here) document.title = `${here.name} · ${h.title}`;
+}
 function route() {  // what the address says to show
   const h = decodeURIComponent(location.hash.slice(1));
   if (h === 'cut' && !frames.has('cut') && cutMode === 'tune' && cut !== null) { if (walk && walk.kind === 'cut') return backToCut(); if (!cur.mapped) open(cur.id, false, true); return showCut(); }
   if (h.startsWith('tiles/')) { if (walk && walk.kind === 'tiles') return backToTiles(); if (!cur.mapped) open(cur.id, false, true); return showTiles(h.slice(6)); }
-  leaveWalk(); setMode('frame'); open(frames.has(h) && order.includes(h) ? h : cur.id, false, true);
+  const w = h.match(/^with\/(.*)\/([^/]*)$/);
+  if (w) {  // one name's frames
+    leaveWalk(); only = { k: w[1], low: lower && !!idIn(w[1]) };
+    const ids = nameStats(isOnly).ids, id = ids.includes(w[2]) ? w[2] : ids.find(i => !doneFor(frames.get(i))) || ids[0];
+    if (!id) only = null;
+    setMode('frame'); return open(id || cur.id, false, true);
+  }
+  leaveWalk(); only = null; setMode('frame'); open(frames.has(h) && order.includes(h) ? h : cur.id, false, true);
 }
 addEventListener('popstate', route);
 function open(id, keep, routed) {  // keep: same frame again, leave the zoom and the walk alone
@@ -827,51 +955,113 @@ function open(id, keep, routed) {  // keep: same frame again, leave the zoom and
   if (!same) { sel.clear(); hover = null; closePop(); colours = new Map(); }
   cur = f; cur.mapped = true;
   $('empty').hidden = true;
-  const im = $('img'), src = `/img/${id}.jpg?${built}`;
+  const im = $('img'), src = `img/${id}.jpg?${built}`;
   im.width = f.w; im.height = f.h; im.style.width = f.w + 'px'; im.style.height = f.h + 'px'; im.alt = `Frame ${id}`;
   if (im.getAttribute('src') !== src) im.src = src;
   if (!same) fit();
-  if (mode === 'frame' && !routed) history.replaceState(null, '', '#' + id);
+  if (mode === 'frame' && !routed) history.replaceState(null, '', frameHash(id));
   refresh();
-  const nx = order[order.indexOf(id) + 1];
-  if (nx) new Image().src = `/img/${nx}.jpg?${built}`;
+  const O = navOrder(), nx = O[O.indexOf(id) + 1];
+  if (nx) new Image().src = `img/${nx}.jpg?${built}`;
 }
 const count = f => live(f).length;
 const hush = () => { if (!$('msg').dataset.stay) $('msg').hidden = true; };
+// One count of the top bar: the number checked, of how many, and a ring that fills as they get done.
+function tally(id, k, of, what, how) {
+  const t = $(id), C = 2 * Math.PI * 7, pc = of ? Math.round(100 * k / of) : 0;
+  t.querySelector('b').textContent = k.toLocaleString(); t.querySelector('.of').textContent = '/ ' + of.toLocaleString();
+  const arc = t.querySelector('.arc'); arc.style.strokeDasharray = `${C} ${C}`; arc.style.strokeDashoffset = of ? C * (1 - k / of) : C;
+  t.classList.toggle('full', of > 0 && k === of);
+  t.title = `${k.toLocaleString()} of ${of.toLocaleString()} ${what} checked (${k && pc === 0 ? 'under 1' : pc}%). ${how}`;
+}
 function progress() {
   const n = order.length; let d = 0, a = 0, c = 0;
   for (const id of order) { const f = frames.get(id); if (f.done) d++; for (const l of f.labels) if (keptL(f, l)) { a++; if (checked(f, l)) c++; } }
-  $('progress').textContent = `${c} of ${a} checked`; $('progress').title = `${d} of ${n} frames, ${c} of ${a} animals checked`; $('bar').firstElementChild.style.width = (a ? 100 * c / a : 0) + '%';
+  tally('t-anim', c, a, 'animals', 'An animal is checked when a reviewer said its label is right (Enter, a name, All are right), or marked its frame right while it was shown.');
+  tally('t-frame', d, n, 'frames', 'A frame is checked when a reviewer marked it right (Frame is right).');
 }
 function film() {
-  const F = $('film'), on = cur ? cur.id : '';
-  if (F.children.length !== order.length || [...F.children].some((b, k) => b.dataset.id !== order[k])) F.replaceChildren(...order.map(id => {
+  const F = $('film'), on = cur ? cur.id : '', O = navOrder();
+  if (F.children.length !== O.length || [...F.children].some((b, k) => b.dataset.id !== O[k])) F.replaceChildren(...O.map(id => {
     const b = document.createElement('button'); b.dataset.id = id; b.title = id;
-    b.innerHTML = `<img loading="lazy" src="/thumb/${id}.jpg?${built}" alt=""><span class="w"></span><span class="t"></span>`;
+    b.innerHTML = `<img loading="lazy" src="thumb/${id}.jpg?${built}" alt=""><span class="w"></span><span class="t"></span>`;
     b.onclick = () => { const again = walk && walk.kind === 'frame'; leaveWalk(); open(id); if (again) startWalk(); };
     return b;
   }));
   for (const b of F.children) {
-    const f = frames.get(b.dataset.id), n = count(f), P = people.filter(p => p.frame === f.id);
-    const part = f.done && live(f).some(l => !checked(f, l));
-    b.className = (f.id === on ? 'on ' : '') + (f.done ? (part ? 'part ' : 'ok ') : '') + (f.new ? 'new' : ''); b.querySelector('.t').textContent = f.done ? '✓ ' + n : n;
+    const f = frames.get(b.dataset.id), n = only ? onlyOf(f).length : count(f), P = people.filter(p => p.frame === f.id);
+    const ok = only ? doneFor(f) : f.done, part = !only && f.done && live(f).some(l => !checked(f, l));
+    b.className = (f.id === on ? 'on ' : '') + (ok ? (part ? 'part ' : 'ok ') : '') + (f.new ? 'new' : ''); b.querySelector('.t').textContent = ok ? '✓ ' + n : n;
     b.querySelector('.w').innerHTML = P.slice(0, 3).map(p => `<i style="background:${personColour(p.session)}">${esc(initials(p.name))}</i>`).join('');
     b.title = part ? `${f.id}: checked, but the cut has been lowered since and shows labels nobody checked` : f.id;
-    b.setAttribute('aria-label', `Frame ${f.id}, ${plural(n, 'animal')}${f.done ? ', checked' : ''}${P.length ? ', ' + P.map(p => p.name).join(' and ') + ' here' : ''}`);
+    b.setAttribute('aria-label', `Frame ${f.id}, ${plural(n, 'animal')}${only ? ' with the name' : ''}${ok ? ', checked' : ''}${P.length ? ', ' + P.map(p => p.name).join(' and ') + ' here' : ''}`);
   }
   const b = F.querySelector('.on');
   if (b && b.dataset.id !== F.dataset.at) { F.dataset.at = b.dataset.id; if (b.offsetLeft < F.scrollLeft || b.offsetLeft + b.offsetWidth > F.scrollLeft + F.clientWidth) F.scrollLeft = b.offsetLeft - F.clientWidth / 2; }
 }
-function step(d) { const id = order[order.indexOf(cur.id) + d]; if (id) { const again = walk && walk.kind === 'frame'; leaveWalk(); open(id); if (again) startWalk(); } }
+function step(d) { const O = navOrder(), id = O[O.indexOf(cur.id) + d]; if (!id && only) say(`That was the ${d > 0 ? 'last' : 'first'} frame with ${onlyName()}.`); if (id) { const again = walk && walk.kind === 'frame'; leaveWalk(); open(id); if (again) startWalk(); } }
 function finish() {
   const again = walk && walk.kind === 'frame';
   if (!cur.done) { cur.done = true; commit([cur]); }
-  const k = order.indexOf(cur.id), nx = order.slice(k + 1).find(i => !frames.get(i).done) || order.find(i => !frames.get(i).done);
+  const O = navOrder(), need = i => only ? i !== cur.id && !doneFor(frames.get(i)) : !frames.get(i).done;
+  const k = O.indexOf(cur.id), nx = O.slice(k + 1).find(need) || O.find(need);
   leaveWalk();
-  if (!nx) return say('Every frame is checked.');
+  if (!nx) { refresh(); return say(only ? `Every frame with ${onlyName()} is checked.` : 'Every frame is checked.'); }
   open(nx); if (again) startWalk();
 }
 function reopen() { cur.done = false; commit([cur]); }
+
+/* ---- going through the frames that hold one name ---- */
+let only = null;  // { k, low }: the name's key, and whether its lower taxa count too
+const isOnly = l => !!only && (key(l.taxon) === only.k || (only.low && under(l.taxon, only.k)));
+const onlyOf = f => live(f).filter(isOnly);
+// A frame is checked for a name when every animal with that name in it is checked.
+const doneFor = f => { const L = onlyOf(f); return L.length > 0 && L.every(l => checked(f, l)); };
+const navOrder = () => only ? order.filter(id => id === cur.id || onlyOf(frames.get(id)).length) : order;  // what ← → and the strip go through
+const frameHash = id => only ? `#with/${encodeURIComponent(only.k)}/${id}` : '#' + id;
+function nameStats(match) {  // a name's animals and the frames they are in, and how many of each are checked
+  const s = { n: 0, ok: 0, fn: 0, fok: 0, ids: [] };
+  for (const id of order) {
+    const f = frames.get(id); let n = 0, ok = 0;
+    for (const l of live(f)) if (match(l)) { n++; if (checked(f, l)) ok++; }
+    if (n) { s.n += n; s.ok += ok; s.fn++; s.ids.push(id); if (ok === n) s.fok++; }
+  }
+  return s;
+}
+const onlyName = () => only.k === '' ? 'animals without a name' : sci(taxonFor(only.k));
+function goOnly(k, low, at) {  // the frames with this name, from the first not checked for it
+  leaveWalk(); setArm(null); setAdd(false); stopVideo(); tileSel.clear(); closePop(); hush();
+  only = { k, low: !!low && !!idIn(k) };
+  const ids = nameStats(isOnly).ids;
+  if (!ids.length) { only = null; return say('No frame has an animal with this name.'); }
+  const id = at && ids.includes(at) ? at : ids.find(i => !doneFor(frames.get(i))) || ids[0];
+  setMode('frame'); history.pushState(null, '', frameHash(id)); open(id, false, true);
+}
+function leaveOnly() { if (!only) return; only = null; history.replaceState(null, '', '#' + cur.id); refresh(); }
+function nextOnly(text) {  // on to the next frame with some of the name's animals not checked
+  const O = navOrder(), k = O.indexOf(cur.id), need = i => i !== cur.id && !doneFor(frames.get(i));
+  const nx = O.slice(k + 1).find(need) || O.find(need), again = walk && walk.kind === 'frame';
+  leaveWalk();
+  if (!nx) { refresh(); return say(`${text ? text + '. ' : ''}Every frame with ${onlyName()} is checked.`, text ? 'Undo' : null, text ? doUndo : null); }
+  open(nx); if (again) startWalk();
+  if (text) say(text, 'Undo', doUndo);
+}
+function onlyRight() {  // every animal with the name in this frame is right
+  const todo = onlyOf(cur).filter(l => !checked(cur, l));
+  if (!todo.length) return nextOnly();
+  todo.forEach(l => l.ok = true); commit([cur]);
+  nextOnly(`${plural(todo.length, 'animal')} marked right`);
+}
+function onlyBar() {
+  $('only').hidden = !only || (walk && walk.kind !== 'frame'); if ($('only').hidden) return;
+  const t = only.k ? taxonFor(only.k) : null, c = t ? common(t) : '';
+  $('o-name').innerHTML = (t ? sci(t) : 'Needs a name') + (c ? ` <span class="cm">${esc(c)}</span>` : '') + (only.low ? ' <span class="cm">and lower taxa</span>' : '');
+  $('o-name').title = $('o-name').textContent;
+  const S = nameStats(isOnly), at = S.ids.indexOf(cur.id);
+  tally('o-frame', S.fok, S.fn, 'frames', 'A frame is checked for this name when every animal with the name in it is checked.');
+  tally('o-anim', S.ok, S.n, 'animals', 'Every animal with this name, in all frames.');
+  $('o-at').textContent = at < 0 ? 'This frame has none of them now.' : `Frame ${(at + 1).toLocaleString()} of ${S.fn.toLocaleString()} with them${doneFor(cur) ? ', checked' : ''}`;
+}
 
 /* ---- going through animals one by one (a frame's, or the tiles') ---- */
 let walk = null;  // { kind, items: [{f, id}], k, end }
@@ -892,7 +1082,7 @@ function walkOrder(f) {  // one name after the other, the unnamed first; within 
 function startWalk(id) {
   if (!cur) return;
   setArm(null); setAdd(false); stopVideo();
-  const items = walkOrder(cur).map(l => ({ f: cur.id, id: l.id }));
+  const items = walkOrder(cur).filter(l => !only || isOnly(l)).map(l => ({ f: cur.id, id: l.id }));
   walk = { kind: 'frame', items, k: -1, end: false };
   let k = id ? items.findIndex(i => i.id === id) : items.findIndex(i => !labelOf(i.f, i.id).ok);
   go(Math.max(0, k));
@@ -910,17 +1100,17 @@ function go(k) {
   const l = find(it.f, it.id);
   if (W.kind === 'cut') { if (l.removed && !showRemoved) setShowRemoved(true, true); if (belowCut(cur, l) && !showDropped) setShowDropped(true, true); }
   sel = new Set([l.id]); hover = null; look(l, W.kind !== 'frame' && (moved || first)); side(); openPop();
-  const nx = W.items[k + 1]; if (nx && nx.f !== it.f) new Image().src = `/img/${nx.f}.jpg?${built}`;
+  const nx = W.items[k + 1]; if (nx && nx.f !== it.f) new Image().src = `img/${nx.f}.jpg?${built}`;
 }
 function walkEnd() {
   if (walk.kind === 'tiles') { backToTiles(); return say('That was the last one.'); }
   if (walk.kind === 'cut') { backToCut(); return say('That was the last one.'); }
   walk.end = true; walk.k = walk.items.length; sel.clear(); fly(fitted());
-  const L = live(), un = L.filter(l => !l.taxon).length;
-  pop.innerHTML = `<div class="wnav"><button class="btn" id="w-prev" aria-label="Back">←</button><span class="num">${L.length ? 'All ' + L.length + ' seen' : 'No animals here'}</span><button class="btn plain" id="w-stop" style="margin-left:auto">Stop <kbd>Esc</kbd></button></div><div class="end"><p>${L.length ? `That was every animal in this frame.${un ? ` ${plural(un, 'animal')} still ${un === 1 ? 'has' : 'have'} no name.` : ''}` : 'Nothing is labelled in this frame.'}</p>
-    <button class="btn go" id="w-done">Frame is right, next frame <kbd>Enter</kbd></button><button class="btn" id="w-add">Add a missing animal <kbd>B</kbd></button>${L.length ? '<button class="btn" id="w-again">Go through them again</button>' : ''}</div>`;
+  const L = only ? onlyOf(cur) : live(), un = L.filter(l => !l.taxon).length;
+  pop.innerHTML = `<div class="wnav"><button class="btn" id="w-prev" aria-label="Back">←</button><span class="num">${L.length ? 'All ' + L.length + ' seen' : 'No animals here'}</span><button class="btn plain" id="w-stop" style="margin-left:auto">Stop <kbd>Esc</kbd></button></div><div class="end"><p>${only ? (L.length ? `That was every animal with ${onlyName()} in this frame.` : 'None of them is left in this frame.') : L.length ? `That was every animal in this frame.${un ? ` ${plural(un, 'animal')} still ${un === 1 ? 'has' : 'have'} no name.` : ''}` : 'Nothing is labelled in this frame.'}</p>
+    <button class="btn go" id="w-done">${only ? 'All right here, next frame' : 'Frame is right, next frame'} <kbd>Enter</kbd></button><button class="btn" id="w-add">Add a missing animal <kbd>B</kbd></button>${L.length ? '<button class="btn" id="w-again">Go through them again</button>' : ''}</div>`;
   dock(true);
-  $('w-prev').onclick = () => go(walk.items.length - 1); $('w-stop').onclick = stopWalk; $('w-done').onclick = finish; $('w-add').onclick = () => setAdd(true);
+  $('w-prev').onclick = () => go(walk.items.length - 1); $('w-stop').onclick = stopWalk; $('w-done').onclick = () => only ? onlyRight() : finish(); $('w-add').onclick = () => setAdd(true);
   if ($('w-again')) $('w-again').onclick = () => startWalk(walk.items[0].id);
   $('w-done').focus({ preventScroll: true }); draw(); side();
 }
@@ -984,10 +1174,14 @@ function draw() {
     if (on) el('rect', { class: 'b', x: l.box[0], y: l.box[1], width: l.box[2] - l.box[0], height: l.box[3] - l.box[1], stroke: '#fff' }, g);
   }
   for (const l of L) {
-    const c = colour(l.taxon), on = sel.has(l.id), cls = (on ? ' sel' : walk && l.ok ? ' seen' : '') + (hover === l.id || hover === 'g:' + key(l.taxon) ? ' hover' : '') + (l.taxon ? '' : ' need');
+    const c = colour(l.taxon), on = sel.has(l.id), cls = (on ? ' sel' : walk && l.ok ? ' seen' : !only ? '' : !isOnly(l) ? (hover === l.id ? '' : ' other') : ' focus') + (hover === l.id || hover === 'g:' + key(l.taxon) ? ' hover' : '') + (l.taxon ? '' : ' need');
     if (masked(l)) el('path', { class: 'm' + cls, fill: c, stroke: on ? '#fff' : c, 'fill-rule': 'evenodd', d: outline(l) }, g);
     else el('rect', { class: 'b' + cls, x: l.box[0], y: l.box[1], width: l.box[2] - l.box[0], height: l.box[3] - l.box[1], stroke: on ? '#fff' : c }, g);
     if (on && masked(l)) el('rect', { class: 'b', x: l.box[0], y: l.box[1], width: l.box[2] - l.box[0], height: l.box[3] - l.box[1], stroke: '#fff' }, g);
+  }
+  if (only) for (const l of L) if (isOnly(l) && !sel.has(l.id)) {  // the name's animals that are small on screen get a ring
+    const s = Math.max(l.box[2] - l.box[0], l.box[3] - l.box[1]) * view.k;
+    if (s < 48) el('circle', { class: 'ping', cx: (l.box[0] + l.box[2]) / 2, cy: (l.box[1] + l.box[3]) / 2, r: (s / 2 + 16) / view.k, stroke: colour(l.taxon) }, g);
   }
   for (const p of people) if (p.frame === cur.id) for (const id of p.sel) {  // what the others have open
     const l = labelOf(cur.id, id); if (!l) continue;
@@ -1185,8 +1379,11 @@ new ResizeObserver(() => {  // keep the zoom and what is in the middle
 const GRID = '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M1 1h6v6H1zM9 1h6v6H9zM1 9h6v6H1zM9 9h6v6H9z"/></svg>';
 function taxonRow(g, opt) {  // a name with its count, its tiles and its star
   const d = document.createElement('div'), b = document.createElement('button'), c = common(g.t);
-  d.className = 'gr' + (opt.on ? ' on' : ''); b.className = 'g';
-  b.innerHTML = `<span class="sw ${g.t || opt.all ? '' : 'need'}" style="background:${opt.all ? 'var(--line)' : colour(g.t)}"></span><span>${opt.all ? 'All names' : sci(g.t)}</span><span class="c" title="checked / all">${opt.part ? `${g.ok} / ${g.n}` : g.n}</span>${opt.sub || c ? `<span class="sub">${esc(opt.sub || c)}</span>` : ''}`;
+  d.className = 'gr' + (opt.on ? ' on' : ''); b.className = 'g' + (opt.frames ? ' two' : '');
+  const N = v => v.toLocaleString(), cnt = opt.frames
+    ? `<span class="cc" title="Checked / all: the animals, and the frames they are in (a frame is checked when every one of them there is)"><span class="${g.n && g.ok === g.n ? 'full' : ''}">${N(g.ok)} / ${N(g.n)} animals</span><span class="${g.fn && g.fok === g.fn ? 'full' : ''}">${N(g.fok)} / ${N(g.fn)} ${g.fn === 1 ? 'frame' : 'frames'}</span></span>`
+    : `<span class="c" title="checked / all">${opt.part ? `${g.ok} / ${g.n}` : g.n}</span>`;
+  b.innerHTML = `<span class="sw ${g.t || opt.all ? '' : 'need'}" style="background:${opt.all ? 'var(--line)' : colour(g.t)}"></span><span>${opt.all ? 'All names' : sci(g.t)}</span>${cnt}${opt.sub || c ? `<span class="sub">${esc(opt.sub || c)}</span>` : ''}`;
   b.title = opt.title || ''; b.onclick = opt.use; d.append(b);
   if (opt.tiles) { const a = document.createElement('button'); a.className = 'all'; a.innerHTML = GRID; a.title = 'See every one of these, in all frames'; a.setAttribute('aria-label', a.title); a.onclick = opt.tiles; d.append(a); }
   if (g.t) d.append(starBtn(g.t));
@@ -1200,7 +1397,8 @@ function side() {
   pane(); if (!cur) return;
   const L = live(), groups = new Map();
   for (const l of L) { const k = key(l.taxon); if (!groups.has(k)) groups.set(k, { t: l.taxon, ls: [], n: 0, ok: 0 }); const g = groups.get(k); g.ls.push(l); g.n++; if (checked(cur, l)) g.ok++; }
-  const rows = [...groups.values()].sort((a, b) => !!a.t - !!b.t || b.n - a.n || (a.t ? a.t.name.localeCompare(b.t.name) : 0));
+  const mine = g => only && isOnly(g.ls[0]) ? 1 : 0;  // the name being gone through comes first
+  const rows = [...groups.values()].sort((a, b) => mine(b) - mine(a) || !!a.t - !!b.t || b.n - a.n || (a.t ? a.t.name.localeCompare(b.t.name) : 0));
   const box = $('list'), S = box.parentElement, top = S.scrollTop; box.replaceChildren();
   if (rows.length) { const h = document.createElement('h2'); h.textContent = 'In this frame'; box.append(h); }
   for (const g of rows) {
@@ -1227,10 +1425,17 @@ function side() {
   S.scrollTop = top;
   $('facts').textContent = [cur.new ? 'New frame by ' + cur.new.by : '', cur.file || cur.id, cur.time ? cur.time + ' UTC' : '', cur.depth != null ? Math.round(cur.depth) + ' m' : '', cur.dive ? 'dive ' + cur.dive : ''].filter(Boolean).join(' · ');
   $('logs').innerHTML = cur.logs && cur.logs.length ? `${esc(logsName || 'Logs')}: ` + cur.logs.map(x => `${x.taxon ? sci(x.taxon) : esc(x.name)} <span title="${esc(x.comment || '')}">(${Math.abs(x.dt) < 1 ? 'now' : Math.abs(x.dt) + ' s ' + (x.dt < 0 ? 'before' : 'after')})</span>`).join(', ') : '';
-  const un = L.filter(l => !l.taxon).length, left = L.filter(l => !l.ok).length;
-  $('b-walk').hidden = !L.length; $('b-walk').innerHTML = `${left && left < L.length ? `Go through the last ${left}` : `Go through all ${L.length}`} <kbd>S</kbd>`;
-  $('done').innerHTML = cur.done ? `Checked by ${esc(cur.by)}. Open it again` : `Frame is right${un ? ` (${un} unnamed)` : ''} <kbd>Enter</kbd>`;
-  $('done').classList.toggle('go', !cur.done);
+  const W = only ? onlyOf(cur) : L, un = L.filter(l => !l.taxon).length, left = W.filter(l => !l.ok).length;
+  $('b-walk').hidden = !W.length; $('b-walk').innerHTML = `${left && left < W.length ? `Go through the last ${left}` : `Go through ${W.length === 1 ? 'it' : 'all ' + W.length}`} <kbd>S</kbd>`;
+  $('b-walk').title = only ? 'Look at each animal with this name in this frame, one after the other' : 'Look at every animal in this frame, one after the other';
+  const whole = cur.done ? `Checked by ${esc(cur.by)}${cur.at ? ', ' + esc(when(cur.at)) : ''}. Open it again` : `${only ? 'Whole frame' : 'Frame'} is right${un ? ` (${un} unnamed)` : ''}${only ? '' : ' <kbd>Enter</kbd>'}`;
+  if (only) {
+    const todo = W.filter(l => !checked(cur, l)).length;
+    $('done').innerHTML = !W.length ? 'Next frame with the name <kbd>Enter</kbd>' : todo ? `${W.length === 1 ? 'It is' : todo < W.length ? `The other ${todo} are` : `All ${W.length} are`} right <kbd>Enter</kbd>` : 'All checked here. Next frame <kbd>Enter</kbd>';
+    $('done').title = 'Mark every animal with this name in this frame right, and go on to the next frame that has some not checked';
+    $('done').classList.add('go'); $('done-all').hidden = false; $('done-all').innerHTML = whole;
+  } else { $('done').innerHTML = whole; $('done').title = ''; $('done').classList.toggle('go', !cur.done); $('done-all').hidden = true; }
+  onlyBar();
   $('b-vid').disabled = !cur.video; $('drop').hidden = !cur.new;
 }
 
@@ -1246,22 +1451,25 @@ const one = P => P.length && P.every(p => key(p.l.taxon) === key(P[0].l.taxon));
 function dock(on) {
   pop.classList.toggle('dock', on);
   const home = on ? $('a-dock') : $('view'); if (pop.parentElement !== home) home.append(pop);
-  if (on) pop.style.left = pop.style.top = '';
+  if (on) pop.style.left = pop.style.top = pop.style.width = pop.style.height = '';
+  else { pop.style.width = popSize ? popSize.w + 'px' : ''; pop.style.height = popSize ? popSize.h + 'px' : ''; }
   pop.hidden = false; pane(); if (on) pop.scrollTop = 0;
+  const u = pop.querySelector('.unpark'); if (u) u.hidden = !popAt && !popSize;
 }
 function closePop() { pop.hidden = true; pop.replaceChildren(); pop.classList.remove('dock'); pane(); }
 function openPop() {
   const P = picks(); if (!P.length) return closePop();
   const { f, l } = P[0], many = P.length > 1, same = one(P), c = same ? common(l.taxon) : '', bulk = mode === 'tiles';
   const mates = !walk && !bulk && same && l.taxon ? live().filter(x => key(x.taxon) === key(l.taxon)) : [];
-  const src = many ? '' : [l.was === null ? 'Added by ' + (l.by || 'a reviewer') : 'Found by ' + l.made, l.was && l.log && key(l.taxon) === key(l.was.taxon) ? `name from the ${logsName || 'log'}` : (l.agent && (!l.was || !l.was.taxon || l.agent !== l.was.taxon.name) ? `agents: ${l.agent}` : ''), scored(l) ? `${scoreName} ${fmt(l.s)}` : '', l.why || '', l.was && l.by ? `last changed by ${l.by}` : ''].filter(Boolean).join(' · ');
+  const src = many ? '' : [l.was === null ? 'Added by ' + (l.by || 'a reviewer') : 'Found by ' + l.made, l.was && l.log && key(l.taxon) === key(l.was.taxon) ? `name from the ${logsName || 'log'}` : (l.agent && (!l.was || !l.was.taxon || l.agent !== l.was.taxon.name) ? `agents: ${l.agent}` : ''), scored(l) ? `${scoreName} ${fmt(l.s)}` : '', l.why || '', l.was && l.by ? `last changed by ${l.by}${l.at ? ', ' + when(l.at) : ''}` : (l.was === null && l.at ? when(l.at) : '')].filter(Boolean).join(' · ');
+  const histB = !many && l.rev ? `<button class="btn plain hist-b" id="p-hist" title="Every version of this label: who changed it and when">History</button>` : '';
   const off = many ? '' : l.removed ? `<div class="state">Removed${l.by ? ' by ' + esc(l.by) : ''}. <button class="btn" id="p-back">Put it back <kbd>X</kbd></button></div>`
     : belowCut(f, l) ? `<div class="state">Under the cut (${esc(scoreName)} ${fmt(l.s)}; the cut is ${fmt(cut)}), so not kept. <button class="btn" id="p-keep">Keep it <kbd>X</kbd></button></div>` : '';
   const nav = walk ? `<div class="wnav"><button class="btn" id="w-prev" aria-label="Back" title="Back (←)">←</button><span class="num">${walk.k + 1} of ${walk.items.length}</span><button class="btn" id="w-next" aria-label="Skip" title="Skip (→)">→</button><button class="btn plain" id="w-stop" style="margin-left:auto">${walk.kind === 'tiles' ? 'Back to tiles' : walk.kind === 'cut' ? 'Back to the cut' : 'Stop'} <kbd>Esc</kbd></button></div><div class="wbar"><div style="width:${100 * (walk.k + 1) / walk.items.length}%"></div></div>`
     : bulk ? `<div class="wnav"><span class="num">${P.length} selected</span><button class="btn plain" id="w-stop" style="margin-left:auto">Clear <kbd>Esc</kbd></button></div>` : '';
-  pop.innerHTML = `${nav}<div id="close-up" ${many ? 'hidden' : ''}></div><div class="in">
+  pop.innerHTML = `<div class="grip" title="Drag to move this box; drag its bottom-right corner to size it"><button class="unpark" hidden title="Put it back beside the animal, at its own size">↺ Reset</button></div>${nav}<div id="close-up" ${many ? 'hidden' : ''}></div><div class="in">
     <div class="now"><div>${many ? `<b>${P.length} animals</b>${same ? ': ' + sci(l.taxon) : ''}` : `<b>${sci(l.taxon)}</b>`}${c ? ` <span class="src">${esc(c)}</span>` : ''}</div></div>
-    ${src ? `<div class="src">${esc(src)}</div>` : ''}${off}
+    ${src || histB ? `<div class="src">${esc(src)}${histB ? ' ' + histB : ''}</div><div class="hist" id="p-hist-list" hidden></div>` : ''}${off}
     ${walk || bulk ? `<button class="btn go" id="p-ok">${many ? 'These are right' : belowCut(f, l) ? 'Keep it' + (walk ? ', next' : '') : !l.taxon ? 'Leave it unnamed' + (walk ? ', next' : '') : 'Right' + (walk ? ', next' : '')} <kbd>Enter</kbd></button>` : ''}
     <div class="favs" id="pop-favs"></div>
     <input id="q" maxlength="200" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="hits" aria-label="Name" placeholder="${same && l.taxon ? 'Type to change the name' : 'Type a common or scientific name'}">
@@ -1280,6 +1488,7 @@ function openPop() {
   q.onkeydown = popKeys;
   $('p-del').onclick = remove;
   if ($('p-back')) $('p-back').onclick = () => flip(l, f);
+  if ($('p-hist')) $('p-hist').onclick = () => showHistory(f, l);
   if ($('p-keep')) $('p-keep').onclick = () => flip(l, f);
   $('p-un').onchange = e => { const P = picks(); P.forEach(p => p.l.unsure = e.target.checked); commit(framesOf(P)); };
   if ($('p-ok')) $('p-ok').onclick = right;
@@ -1292,26 +1501,95 @@ function openPop() {
   closeUp(f, l); search(''); placePop(); if (!TOUCH) q.focus({ preventScroll: true });
 }
 const framesOf = P => [...new Set(P.map(p => p.f))];
+// Every version of a label, oldest first (the agents' own as version 0), from the server's history of the review.
+async function showHistory(f, l) {
+  const box = $('p-hist-list'); if (!box) return;
+  if (!box.hidden) { box.hidden = true; placePop(); return; }
+  box.hidden = false; box.innerHTML = '<div class="v">Loading</div>'; placePop();
+  let vs;
+  try { vs = ((await get('api/history/' + encodeURIComponent(f.id))).labels || {})[l.id] || []; }
+  catch { box.innerHTML = '<div class="v">Could not load the history.</div>'; return; }
+  if (picks()[0] && picks()[0].l !== l) return;
+  const now = state(l);
+  box.innerHTML = vs.length ? [...vs].reverse().map((v, k) => {
+    const st = v.state, same = state(Object.assign({}, l, st)) === now, name = st.taxon ? sci(st.taxon) : '<span class="v">no name</span>';
+    const what = v.rev === 0 ? `found by ${esc(v.by)}` : `${esc(v.by)}: ${esc((v.what || []).join(', '))}`;
+    return `<div><span class="v">v${v.rev}</span><span class="t">${what}${v.at ? ' · ' + esc(when(v.at)) : ''}<br>${name}${st.removed ? ' · removed' : ''}${v.why ? ' · from a file' : ''}</span>`
+      + (same ? (k === 0 ? '<span class="now-v">now</span>' : '') : `<button class="btn" data-v="${vs.length - 1 - k}" title="Make this version the current one (saved as a new change by you)">Restore</button>`) + '</div>';
+  }).join('') : '<div class="v">No changes saved yet.</div>';
+  placePop(); box.scrollIntoView({ block: 'nearest' });
+  box.querySelectorAll('button[data-v]').forEach(b => b.onclick = () => {
+    const v = vs[+b.dataset.v], st = v.state;
+    Object.assign(l, { box: st.box.slice(), taxon: st.taxon, note: st.note || '', unsure: !!st.unsure, removed: !!st.removed, ok: !!st.ok });
+    commit([f]); say(`Version ${v.rev} restored. The change is saved under your name, so the history keeps every version.`, 'Undo', doUndo);
+    if (!l.removed) openPop(); else deselect();
+  });
+}
 function closeUp(f, l) {
   const d = $('close-up'); if (!d || d.hidden) return;
   const W = d.clientWidth || 318, H = d.clientHeight || 150, bw = l.box[2] - l.box[0], bh = l.box[3] - l.box[1], s = Math.min(W / (bw * 1.5), H / (bh * 1.5), 5);
-  d.style.backgroundImage = `url("/img/${f.id}.jpg?${built}")`; d.style.backgroundSize = `${f.w * s}px ${f.h * s}px`;
+  d.style.backgroundImage = `url("img/${f.id}.jpg?${built}")`; d.style.backgroundSize = `${f.w * s}px ${f.h * s}px`;
   d.style.backgroundPosition = `${W / 2 - (l.box[0] + l.box[2]) / 2 * s}px ${H / 2 - (l.box[1] + l.box[3]) / 2 * s}px`;
   d.style.filter = lit ? 'brightness(1.9) contrast(1.08)' : '';
 }
+// The name box: where the reviewer dragged it, else beside the animals, else under or over them, else in the corner
+// that hides least of them. The box's handles count as part of it, so they stay free to drag.
+let popAt = (() => { try { return JSON.parse(disk.get('popAt') || 'null'); } catch { return null; } })();
+let popSize = (() => { try { return JSON.parse(disk.get('popSize') || 'null'); } catch { return null; } })();
 function placePop() {
   if (pop.hidden || pop.classList.contains('dock')) return;
   const P = picks(); if (!P.length) return closePop();
-  const R = stage.getBoundingClientRect(), W = pop.offsetWidth, H = pop.offsetHeight, gap = 14;
-  let x, y;
-  if (P.length > 1) { x = R.width - W - 8; y = 8; }
+  const R = stage.getBoundingClientRect(), W = pop.offsetWidth, H = pop.offsetHeight, gap = 14, m = 8;
+  const fit = (x, y) => [Math.min(Math.max(m, x), Math.max(m, R.width - W - m)), Math.min(Math.max(m, y), Math.max(m, R.height - H - m))];
+  let at;
+  if (popAt) at = fit(popAt.x, popAt.y);
   else {
-    const b = P[0].l.box, L = sx(b[0]), T = sy(b[1]), Rr = sx(b[2]);
-    x = Rr + gap + W <= R.width - 8 ? Rr + gap : L - gap - W >= 8 ? L - gap - W : (L + Rr) / 2 < R.width / 2 ? R.width - W - 8 : 8;
-    y = T - 20;
+    const bs = P.map(p => p.l.box), x0 = sx(Math.min(...bs.map(b => b[0]))), y0 = sy(Math.min(...bs.map(b => b[1])));
+    const x1 = sx(Math.max(...bs.map(b => b[2]))), y1 = sy(Math.max(...bs.map(b => b[3]))), L = x0 - 12, T = y0 - 12, Rr = x1 + 12, B = y1 + 12;
+    // What a place costs: a handle under the box is worst, then the box's edges (where it is dragged), then its inside.
+    const inter = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+    const xm = (x0 + x1) / 2, ym = (y0 + y1) / 2, e = 14, onStage = ([x, y]) => x >= 0 && y >= 0 && x <= R.width && y <= R.height;
+    const handles = [[x0, y0], [xm, y0], [x1, y0], [x0, ym], [x1, ym], [x0, y1], [xm, y1], [x1, y1]].filter(onStage);
+    const edges = [[x0 - e, y0 - e, x0 + e, y1 + e], [x1 - e, y0 - e, x1 + e, y1 + e], [x0 - e, y0 - e, x1 + e, y0 + e], [x0 - e, y1 - e, x1 + e, y1 + e]];
+    const cost = ([x, y]) => { const r = [x, y, x + W, y + H]; return 1e7 * handles.filter(([hx, hy]) => hx > x - 10 && hx < x + W + 10 && hy > y - 10 && hy < y + H + 10).length + 50 * edges.reduce((s, q) => s + inter(r, q), 0) + inter(r, [L, T, Rr, B]); };
+    const tries = [[Rr + gap, T - 8], [L - gap - W, T - 8], [L, B + gap], [L, T - gap - H],
+      [R.width - W - m, m], [m, m], [R.width - W - m, R.height - H - m], [m, R.height - H - m],
+      [x0 + 40, y0 + 40], [x1 - 40 - W, y0 + 40], [x0 + 40, y1 - 40 - H], [x1 - 40 - W, y1 - 40 - H], [xm - W / 2, ym - H / 2]].map(c => fit(...c));
+    at = tries.reduce((a, c) => cost(c) < cost(a) ? c : a);
   }
-  pop.style.left = Math.max(8, x) + 'px'; pop.style.top = Math.min(Math.max(8, y), Math.max(8, R.height - H - 8)) + 'px';
+  pop.style.left = at[0] + 'px'; pop.style.top = at[1] + 'px';
 }
+pop.addEventListener('pointerdown', e => {  // dragging the grip moves the box; it then stays there for every animal
+  if (e.button !== 0 || !e.target.closest('.grip') || e.target.closest('button') || pop.classList.contains('dock')) return;
+  e.preventDefault(); e.stopPropagation();
+  const dx = e.clientX - pop.offsetLeft, dy = e.clientY - pop.offsetTop;
+  try { pop.setPointerCapture(e.pointerId); } catch {}
+  pop.classList.add('moving');
+  const move = ev => { popAt = { x: Math.round(ev.clientX - dx), y: Math.round(ev.clientY - dy) }; placePop(); };
+  const up = () => {
+    pop.removeEventListener('pointermove', move); pop.removeEventListener('pointerup', up); pop.removeEventListener('pointercancel', up);
+    pop.classList.remove('moving');
+    if (popAt) { popAt = { x: parseFloat(pop.style.left), y: parseFloat(pop.style.top) }; disk.set('popAt', JSON.stringify(popAt)); }
+    const u = pop.querySelector('.unpark'); if (u) u.hidden = !popAt && !popSize;
+  };
+  pop.addEventListener('pointermove', move); pop.addEventListener('pointerup', up); pop.addEventListener('pointercancel', up);
+});
+pop.addEventListener('click', e => {
+  if (!e.target.closest('.unpark')) return;
+  popAt = popSize = null; disk.set('popAt', null); disk.set('popSize', null);
+  pop.style.width = pop.style.height = ''; e.target.closest('.unpark').hidden = true; placePop();
+  const P = picks(); if (P.length === 1) closeUp(P[0].f, P[0].l);
+});
+pop.addEventListener('dblclick', e => { if (e.target.closest('.grip') && !e.target.closest('button')) pop.querySelector('.unpark').click(); });
+// After the corner is dragged, the browser has set the box's size: keep it for the next animals too.
+addEventListener('pointerup', () => {
+  if (pop.hidden || pop.classList.contains('dock') || !(pop.style.width || pop.style.height)) return;
+  const z = { w: Math.round(parseFloat(pop.style.width) || pop.offsetWidth), h: Math.round(parseFloat(pop.style.height) || pop.offsetHeight) };
+  if (popSize && z.w === popSize.w && z.h === popSize.h) return;
+  popSize = z; disk.set('popSize', JSON.stringify(z)); placePop();
+  const u = pop.querySelector('.unpark'); if (u) u.hidden = false;
+  const P = picks(); if (P.length === 1) closeUp(P[0].f, P[0].l);
+});
 function deselect() { sel.clear(); closePop(); draw(); side(); }
 // After a change: on to the next animal, or close.
 function after(P, text) {
@@ -1346,7 +1624,8 @@ function suggest() {  // before anything is typed: last name, the frames' names,
   const add = (t, why) => { if (t && !seen.has(key(t))) { seen.add(key(t)); out.push({ t, why }); } };
   if (P[0] && P[0].l.was === null) add(lastTaxon, 'last used');
   for (const f of framesOf(P).slice(0, 6)) {
-    (f.logs || []).forEach(x => add(x.taxon, logsName ? logsName + ' log' : 'log'));
+    // a one-word logs name ("Dive") makes "Dive log"; a longer one ("Animals seen without a mask") stands as it is
+    (f.logs || []).forEach(x => add(x.taxon, !logsName ? 'log' : logsName.trim().includes(' ') ? logsName : logsName + ' log'));
     (f.names || []).forEach(t => add(t, 'in this clip'));
     if (mode === 'frame') live(f).forEach(l => add(l.taxon, 'in this frame'));
   }
@@ -1405,7 +1684,9 @@ function showHits(s, foot) {
   hits.forEach(h => {
     const t = h.t, full = byId.get(t.id) || t;
     const sub = [full.common && full.common.slice(0, 2).join(', '), full.aka && full.aka.length && s && full.aka.find(a => a.toLowerCase().includes(s.toLowerCase())) ? 'formerly ' + full.aka.find(a => a.toLowerCase().includes(s.toLowerCase())) : '', t.rank, full.up && full.up.slice(-1)[0]].filter(Boolean).join(' · ');
-    row(t, `<span>${sci(t)}</span><span class="why">${esc(h.why || '')}</span>${sub ? `<span class="sub">${esc(sub)}</span>` : ''}`).append(starBtn(t));
+    // a why longer than a short tag ("recent", "Dive log") gets a line of its own under the name
+    const why = h.why || '', long = why.length > 18;
+    row(t, `<span>${sci(t)}</span><span class="why${long ? ' long' : ''}" title="${esc(why)}">${esc(why)}</span>${sub ? `<span class="sub">${esc(sub)}</span>` : ''}`).append(starBtn(t));
   });
   if (s && !foot) {
     const t = { id: null, name: s, rank: '' };
@@ -1451,7 +1732,7 @@ function setMode(m) {
 }
 function showTiles(k) {  // a name's tiles, from the top
   const P = mode === 'frame' ? picks() : [];
-  if (k === undefined) k = one(P) ? key(P[0].l.taxon) : tileKey !== null ? tileKey : (live()[0] ? key(live()[0].taxon) : '*');
+  if (k === undefined) k = one(P) ? key(P[0].l.taxon) : only ? only.k : tileKey !== null ? tileKey : (live()[0] ? key(live()[0].taxon) : '*');
   leaveWalk(); setArm(null); setAdd(false); stopVideo(); sel.clear(); closePop(); hush();
   const push = mode !== 'tiles';
   setMode('tiles');
@@ -1507,7 +1788,7 @@ function setLower(on) {
 // The square around an animal (build.py's rule) and the picture for it: the ready-made one while the box is still inside it.
 function cropOf(f, l) {
   const c = l.crop, b = l.box;
-  if (c && b[0] >= c[0] && b[1] >= c[1] && b[2] <= c[0] + c[2] && b[3] <= c[1] + c[2]) return { c, src: `/crop/${f.id}/${l.id}.jpg?${built}` };
+  if (c && b[0] >= c[0] && b[1] >= c[1] && b[2] <= c[0] + c[2] && b[3] <= c[1] + c[2]) return { c, src: `crop/${f.id}/${l.id}.jpg?${built}` };
   const s = Math.round(Math.min(Math.max(1.7 * Math.max(b[2] - b[0], b[3] - b[1]), 72), Math.max(f.w, f.h)));
   const at = (lo, hi, n) => Math.round(s >= n ? (n - s) / 2 : Math.min(Math.max((lo + hi - s) / 2, 0), n - s));
   return { c: [at(b[0], b[2], f.w), at(b[1], b[3], f.h), s], src: null };
@@ -1524,14 +1805,14 @@ function paintTile(it) {
   if (d.dataset.c !== c) {
     d.dataset.c = c;
     const { c: [x, y, s], src } = cropOf(f, l), b = l.box;
-    d.querySelector('.pic').innerHTML = `${src ? `<img loading="lazy" draggable="false" src="${src}" alt="">` : ''}<svg viewBox="${x} ${y} ${s} ${s}">${src ? '' : `<image href="/img/${f.id}.jpg?${built}" width="${f.w}" height="${f.h}"/>`}${['under', 'line'].map(k => masked(l) ? `<path class="${k}" d="${outline(l)}"/>` : `<rect class="${k}" x="${b[0]}" y="${b[1]}" width="${b[2] - b[0]}" height="${b[3] - b[1]}"/>`).join('')}</svg>`;
+    d.querySelector('.pic').innerHTML = `${src ? `<img loading="lazy" draggable="false" src="${src}" alt="">` : ''}<svg viewBox="${x} ${y} ${s} ${s}">${src ? '' : `<image href="img/${f.id}.jpg?${built}" width="${f.w}" height="${f.h}"/>`}${['under', 'line'].map(k => masked(l) ? `<path class="${k}" d="${outline(l)}"/>` : `<rect class="${k}" x="${b[0]}" y="${b[1]}" width="${b[2] - b[0]}" height="${b[3] - b[1]}"/>`).join('')}</svg>`;
   }
   d.className = 'tile' + (out ? ' out' : moved ? ' moved' : '') + (tileSel.has(it.k) ? ' sel' : '') + (lastTile === it.k ? ' last' : '');
   d.querySelector('.sq').setAttribute('aria-checked', tileSel.has(it.k));
   const st = (l.unsure ? '<span title="Not sure of the name">?</span>' : '') + (l.note ? `<span title="${esc(l.note)}">note</span>` : '') + (checked(f, l) && !l.removed ? '<span class="ok" title="Checked">✓</span>' : '');
   const S = d.querySelector('.st'); if (S.innerHTML !== st) S.innerHTML = st;
   d.querySelector('.cap').innerHTML = l.removed ? 'removed' : belowCut(f, l) ? 'under the cut' : out || moved ? 'now ' + (l.taxon ? sci(l.taxon) : 'without a name') : tileKey === '*' || allNames ? sci(l.taxon) : '';
-  d.title = `${l.taxon ? l.taxon.name : 'Needs a name'} · frame ${f.id} · ${f.time}${f.depth != null ? ` · ${Math.round(f.depth)} m` : ''}${l.by ? ' · last changed by ' + l.by : ''}`;
+  d.title = `${l.taxon ? l.taxon.name : 'Needs a name'} · frame ${f.id}${f.time ? ' · ' + f.time : ''}${f.depth != null ? ` · ${Math.round(f.depth)} m` : ''}${l.by ? ' · last changed by ' + l.by + (l.at ? ', ' + when(l.at) : '') : ''}`;
   d.setAttribute('aria-label', d.title);
 }
 function retile() {  // bring the tiles up to date where they are; none move until the name is picked again
@@ -1546,36 +1827,54 @@ function retile() {  // bring the tiles up to date where they are; none move unt
   const flat = tileKey === '*' || tileKey === '', T = flat ? null : tileTaxon(), c = flat ? '' : common(T);
   $('t-name').innerHTML = tileKey === '*' ? 'All names' : tileKey === '' ? 'Needs a name' : sci(T);
   const exact = flat || !lower ? L.length : L.filter(x => key(x[1].taxon) === tileKey).length, below = flat ? 0 : lower ? L.length - exact : moreBelow();
-  $('t-sub').textContent = `${c ? c + ' · ' : ''}${plural(L.length, 'animal')}${lower && below ? ` (${exact ? below : 'all'} from lower taxa)` : ''} in ${plural(new Set(L.map(x => x[0].id)).size, 'frame')} · ${L.filter(x => checked(...x)).length} checked${!lower && below ? ` · ${below} more in lower taxa` : ''}${lower && !flat && unplaced.size ? ` · ${plural(unplaced.size, 'name')} not placed: WoRMS did not answer` : ''}`;
+  $('t-sub').textContent = `${c ? c + ' · ' : ''}${tileOpen || tileScope !== 'all' ? 'showing ' : ''}${plural(L.length, 'animal')}${lower && below ? ` (${exact ? below : 'all'} from lower taxa)` : ''} in ${plural(new Set(L.map(x => x[0].id)).size, 'frame')}${!lower && below ? ` · ${below} more in lower taxa` : ''}${lower && !flat && unplaced.size ? ` · ${plural(unplaced.size, 'name')} not placed: WoRMS did not answer` : ''}`;
   $('t-sub').title = $('t-sub').textContent;
   $('t-lower').disabled = flat; $('t-lower-l').classList.toggle('off', flat);
   $('t-ok').disabled = !L.some(x => !checked(...x)); $('t-all').textContent = tileSel.size ? 'Select none' : 'Select all';
   $('t-scope').options[1].textContent = `Frame ${cur.id}`;
+  const S = nameStats(l => fits(l.taxon)), what = tileKey === '*' ? 'every animal' : 'every animal with this name';
+  tally('tt-anim', S.ok, S.n, 'animals', `Of ${what}, in all frames.`);
+  tally('tt-frame', S.fok, S.fn, 'frames', `Of the frames with them. A frame counts as checked when ${what} in it is checked.`);
+  $('t-frames').hidden = tileKey === '*' || !S.fn; $('t-frames').textContent = `Go through its ${S.fn === 1 ? 'frame' : S.fn.toLocaleString() + ' frames'}`;
   tileList(); learn();
 }
-function tileTaxon() {  // what the tiles' name is: in the list, in a line, on a label or starred
-  const id = idIn(tileKey), name = tileKey.split('|')[1];
+const tileTaxon = () => taxonFor(tileKey);
+function taxonFor(k) {  // what a name's key stands for: in the list, in a line, on a label or starred
+  const id = idIn(k), name = k.split('|')[1];
   if (id && taxonOf(id)) return taxonOf(id);
-  for (const f of frames.values()) for (const l of f.labels) if (l.taxon && key(l.taxon) === tileKey) return l.taxon;
-  return (me && me.favs.find(t => key(t) === tileKey)) || { id: id || null, name, rank: '' };
+  for (const f of frames.values()) for (const l of f.labels) if (l.taxon && key(l.taxon) === k) return l.taxon;
+  return (me && me.favs.find(t => key(t) === k)) || { id: id || null, name, rank: '' };
 }
 function tileList() {
   if (mode !== 'tiles' || $('a-tiles').hidden) return;
-  const groups = new Map(), all = { t: null, n: 0, ok: 0 }, w = $('tq').value.trim().toLowerCase();
-  for (const id of order) { const f = frames.get(id); if (tileScope !== 'all' && f !== cur) continue; for (const l of live(f)) { const k = key(l.taxon); if (!groups.has(k)) groups.set(k, { k, t: l.taxon, n: 0, ok: 0 }); for (const g of [groups.get(k), all]) { g.n++; if (checked(f, l)) g.ok++; } } }
-  if (me) me.favs.forEach(t => { if (!groups.has(key(t))) groups.set(key(t), { k: key(t), t, n: 0, ok: 0 }); });
-  const used = [...groups.values()].filter(g => g.n && g.t), sum = (g, k) => { for (const u of used) if (under(u.t, k)) { g.n2 += u.n; g.ok2 += u.ok; } return g; };
-  for (const g of groups.values()) { g.n2 = g.n; g.ok2 = g.ok; if (lower && g.t) sum(g, g.k); }
+  const groups = new Map(), per = [], w = $('tq').value.trim().toLowerCase();
+  for (const id of order) {  // each frame's names: [animals, checked]
+    const f = frames.get(id); if (tileScope !== 'all' && f !== cur) continue;
+    const m = new Map();
+    for (const l of live(f)) { const k = key(l.taxon); if (!groups.has(k)) groups.set(k, { k, t: l.taxon }); const c = m.get(k) || [0, 0]; c[0]++; if (checked(f, l)) c[1]++; m.set(k, c); }
+    if (m.size) per.push(m);
+  }
+  if (me) me.favs.forEach(t => { if (!groups.has(key(t))) groups.set(key(t), { k: key(t), t }); });
+  // A name's animals (with its lower taxa when those are shown) and the frames they are in; a frame is checked for the name when all of them there are.
+  const count = (g, test) => {
+    g.n = g.ok = g.fn = g.fok = 0; const memo = new Map(), is = k => { if (!memo.has(k)) memo.set(k, test(k)); return memo.get(k); };
+    for (const m of per) { let n = 0, ok = 0; for (const [k, c] of m) if (is(k)) { n += c[0]; ok += c[1]; } if (n) { g.n += n; g.ok += ok; g.fn++; if (ok === n) g.fok++; } }
+    return g;
+  };
+  const within = K => k => k === K || (lower && !!groups.get(k) && under(groups.get(k).t, K));
+  const all = count({ t: null }, () => true);
+  for (const g of groups.values()) count(g, g.t ? within(g.k) : k => k === g.k);
+  const used = [...groups.values()].filter(g => g.n && g.t);
   const rows = [...groups.values()].filter(g => !w || (g.t ? g.t.name + ' ' + common(g.t) + ' ' + ((byId.get(g.t.id) || {}).aka || []).join(' ') : 'needs a name unnamed').toLowerCase().includes(w));
   rows.sort((a, b) => starred(b.t) - starred(a.t) || !!a.t - !!b.t || b.n - a.n);
   const box = $('tlist'), top = box.scrollTop; box.replaceChildren();
-  if (!w) box.append(taxonRow(all, { all: true, part: true, on: tileKey === '*', use: () => showTiles('*') }));
-  for (const g of rows) box.append(taxonRow({ t: g.t, n: g.n2, ok: g.ok2 }, { part: true, on: tileKey === g.k, use: () => showTiles(g.k) }));
+  if (!w) box.append(taxonRow(all, { all: true, part: true, frames: true, on: tileKey === '*', use: () => showTiles('*') }));
+  for (const g of rows) box.append(taxonRow(g, { part: true, frames: true, on: tileKey === g.k, use: () => showTiles(g.k) }));
   // Higher taxa no animal has as its own name, found by typing: picking one shows what lies under it.
   const up = new Map();
-  if (w) for (const u of used) for (const id of lineOf(u.t) || []) { const t = taxonOf(id); if (t && !groups.has(key(t)) && !up.has(id) && (t.name + ' ' + common(t)).toLowerCase().includes(w)) up.set(id, sum({ t, k: key(t), n2: 0, ok2: 0 }, key(t))); }
+  if (w) for (const u of used) for (const id of lineOf(u.t) || []) { const t = taxonOf(id); if (t && !groups.has(key(t)) && !up.has(id) && (t.name + ' ' + common(t)).toLowerCase().includes(w)) up.set(id, { t, k: key(t) }); }
   for (const g of [...up.values()].sort((a, b) => a.t.name.localeCompare(b.t.name)).slice(0, 12))
-    box.append(taxonRow({ t: g.t, n: g.n2, ok: g.ok2 }, { part: true, on: tileKey === g.k, sub: [(g.t.rank || '').toLowerCase(), common(g.t)].filter(Boolean).join(' · '), title: 'No animal has exactly this name; this shows its lower taxa', use: () => { if (!lower) setLower(true); showTiles(g.k); } }));
+    box.append(taxonRow(count(g, k => !!groups.get(k) && under(groups.get(k).t, g.k)), { part: true, frames: true, on: tileKey === g.k, sub: [(g.t.rank || '').toLowerCase(), common(g.t)].filter(Boolean).join(' · '), title: 'No animal has exactly this name; this shows its lower taxa', use: () => { if (!lower) setLower(true); showTiles(g.k); } }));
   if (w && !rows.length && !up.size) { const p = document.createElement('p'); p.className = 'hint'; p.textContent = 'No animal here has that name.'; box.append(p); }
   box.scrollTop = top;
 }
@@ -1588,7 +1887,68 @@ function pick(k, range, toggle) {
 }
 function picked() { if (tileSel.size) openPop(); else closePop(); retile(); }
 function clearTiles() { tileSel.clear(); picked(); }
+// Dragging across the tiles selects every tile the band touches: a plain drag replaces the selection, with Shift, Ctrl
+// or ⌘ held it adds to it. Near the top or bottom edge the tiles scroll. Touch keeps scrolling the page.
+let band = null, swallow = false;
+grid.addEventListener('pointerdown', e => {
+  band = null;
+  if (e.button !== 0 || e.pointerType === 'touch' || e.target.closest('button:not(.sq), a, input, select, label')) return;
+  const g = grid.getBoundingClientRect();
+  if (e.clientX >= g.left + grid.clientWidth || e.clientY >= g.top + grid.clientHeight) return;  // on a scrollbar
+  band = { id: e.pointerId, x0: e.clientX - g.left + grid.scrollLeft, y0: e.clientY - g.top + grid.scrollTop, cx: e.clientX, cy: e.clientY,
+           on: false, el: null, raf: 0, base: e.shiftKey || e.metaKey || e.ctrlKey ? new Set(tileSel) : new Set() };
+});
+grid.addEventListener('pointermove', e => {
+  if (!band || e.pointerId !== band.id) return;
+  if (!(e.buttons & 1)) { band = null; return; }  // released outside before it became a drag
+  band.cx = e.clientX; band.cy = e.clientY;
+  if (!band.on) {
+    const g = grid.getBoundingClientRect();
+    if (Math.hypot(e.clientX - g.left + grid.scrollLeft - band.x0, e.clientY - g.top + grid.scrollTop - band.y0) < 6) return;
+    band.on = true; try { grid.setPointerCapture(e.pointerId); } catch {} grid.classList.add('dragging'); getSelection().removeAllRanges();
+    band.el = document.createElement('div'); band.el.className = 'band'; grid.append(band.el);
+  }
+  sweep();
+  if (!band.raf) band.raf = requestAnimationFrame(edgeScroll);
+});
+grid.addEventListener('scroll', () => { if (band && band.on) sweep(); });
+function sweep() {  // the band from where the drag began to the pointer, and the tiles it touches
+  const g = grid.getBoundingClientRect(), x1 = band.cx - g.left + grid.scrollLeft, y1 = band.cy - g.top + grid.scrollTop;
+  const L = Math.min(band.x0, x1), T = Math.min(band.y0, y1), R = Math.max(band.x0, x1), B = Math.max(band.y0, y1);
+  Object.assign(band.el.style, { left: L + 'px', top: T + 'px', width: R - L + 'px', height: B - T + 'px' });
+  tileSel.clear(); band.base.forEach(k => tileSel.add(k));
+  for (const it of tileItems) {
+    const d = tileEls.get(it.k); if (!d || !d.isConnected || !labelOf(it.f, it.id)) continue;
+    const r = d.getBoundingClientRect(), x = r.left - g.left + grid.scrollLeft, y = r.top - g.top + grid.scrollTop;
+    if (x < R && x + r.width > L && y < B && y + r.height > T) tileSel.add(it.k);
+  }
+  for (const it of tileItems) {
+    const d = tileEls.get(it.k), s = tileSel.has(it.k);
+    if (d && d.classList.contains('sel') !== s) { d.classList.toggle('sel', s); d.querySelector('.sq').setAttribute('aria-checked', s); }
+  }
+  grid.classList.toggle('picking', tileSel.size > 0);
+}
+function edgeScroll() {
+  if (!band || !band.on) return;
+  band.raf = 0;
+  const g = grid.getBoundingClientRect(), m = 40, over = band.cy < g.top + m ? band.cy - g.top - m : band.cy > g.bottom - m ? band.cy - g.bottom + m : 0;
+  if (!over) return;
+  const top = grid.scrollTop; grid.scrollTop += Math.sign(over) * Math.min(28, Math.ceil(Math.abs(over) / 3));
+  if (grid.scrollTop !== top) band.raf = requestAnimationFrame(edgeScroll);
+}
+function endBand(e) {
+  if (!band || e.pointerId !== band.id) return;
+  const b = band; band = null;
+  if (b.raf) cancelAnimationFrame(b.raf);
+  if (!b.on) return;
+  b.el.remove(); grid.classList.remove('dragging');
+  swallow = true; setTimeout(() => { swallow = false; });  // the click that ends a drag opens nothing
+  picked();
+}
+grid.addEventListener('pointerup', endBand);
+grid.addEventListener('pointercancel', endBand);
 grid.addEventListener('click', e => {
+  if (swallow) return;
   const d = e.target.closest('.tile'); if (!d) return;
   if (e.target.closest('.sq') || e.shiftKey || e.metaKey || e.ctrlKey) return pick(d.dataset.k, e.shiftKey);
   openTile(d.dataset.k);
@@ -1613,7 +1973,7 @@ function nextRow(k, d) {  // the tile above or below, also from one name's tiles
 function openTile(k) {  // its frame, zoomed in on it, with its name box; Enter goes on through the tiles
   const items = tileItems.filter(i => labelOf(i.f, i.id)), at = items.findIndex(i => i.k === k);
   if (at < 0) return say('That label was removed.');
-  tileSel.clear(); closePop(); tileTop = [grid.scrollTop, scrollY];
+  tileSel.clear(); closePop(); tileTop = [grid.scrollTop, scrollY]; only = null;
   walk = { kind: 'tiles', items, k: -1, end: false };
   history.pushState(null, '', '#' + items[at].f);
   setMode('frame'); go(at); scrollTo(0, 0);
@@ -1627,7 +1987,7 @@ function backToTiles() {  // to the same place, with the tile last looked at mar
   const d = it && tileEls.get(it.k); if (d) { d.scrollIntoView({ block: 'nearest' }); d.focus({ preventScroll: true }); }
 }
 $('b-tiles').onclick = () => { if (mode === 'tiles') return; walk && walk.kind === 'tiles' ? backToTiles() : showTiles(); };
-$('b-frames').onclick = () => { if (mode === 'frame') return; clearTiles(); setMode('frame'); history.pushState(null, '', '#' + cur.id); open(cur.id); };
+$('b-frames').onclick = () => { if (mode === 'frame') return; clearTiles(); setMode('frame'); history.pushState(null, '', frameHash(cur.id)); open(cur.id); };
 $('t-update').onclick = () => { const top = grid.scrollTop; buildTiles(); grid.scrollTop = top; };
 $('t-lower').checked = lower; $('t-lower').onchange = e => setLower(e.target.checked);
 $('t-open').onchange = e => { tileOpen = e.target.checked; buildTiles(); };
@@ -1658,7 +2018,7 @@ function drawCutbox() {  // the header: a chip when the cut is fixed, − cut + 
   const B = $('cutbox'); B.hidden = cut === null;
   if (cut === null) return;
   if (cutMode !== 'tune') {
-    B.innerHTML = `<span class="chip" title="Labels with a ${esc(scoreName)} under ${fmt(cut)} are not shown, unless a reviewer checked them. The cut was set when the review was started.">${esc(scoreName)} ≥ ${fmt(cut)}</span>`;
+    B.innerHTML = `<span class="chip" title="Labels with ${/^[aeiou]/i.test(scoreName) ? 'an' : 'a'} ${esc(scoreName)} under ${fmt(cut)} are not shown, unless a reviewer checked them. The cut was set when the review was started.">${esc(scoreName)} ≥ ${fmt(cut)}</span>`;
     return;
   }
   if (!$('h-v')) {
@@ -1683,11 +2043,11 @@ async function sendCut() {  // the cut, once a slider drag or a run of key press
   if (!cutPending) return;
   if (!me) return profile();
   const c = cut; cutPending = false;
-  try { cutSending = post('/api/cut', { uid: me.uid, session, cut: c }); await cutSending; cutSending = null; }
+  try { cutSending = post('api/cut', { uid: me.uid, session, cut: c }); await cutSending; cutSending = null; }
   catch (e) {
     cutSending = null;
     if (e.status === 401) return signedOut();
-    if (e.status === 400 || e.status === 403) { load(await get('/api/all')); setupCut(); refresh(); return say('The cut was not saved: ' + esc(e.message) + '.'); }
+    if (e.status === 400 || e.status === 403) { load(await get('api/all')); setupCut(); refresh(); return say('The cut was not saved: ' + esc(e.message) + '.'); }
     if (cut === c) { cutPending = true; cutTimer = setTimeout(sendCut, 4000); }
     status('Cut not saved', true);
   }
@@ -1825,14 +2185,14 @@ function galTile(it) {
   const shape = ['under', 'line'].map(c => masked(l) ? `<path class="${c}" d="${outline(l)}"/>` : `<rect class="${c}" x="${b[0]}" y="${b[1]}" width="${b[2] - b[0]}" height="${b[3] - b[1]}"/>`).join('');
   const tip = [`${l.taxon ? l.taxon.name : 'Needs a name'}`, `${scoreName} ${fmt(l.s)}`, l.removed ? 'removed' : low ? 'under the cut' : hand ? 'checked' : 'kept by the score', l.why || '', `frame ${f.id}`].filter(Boolean).join(' · ');
   return `<div class="tile${l.removed ? ' rem' : low ? ' drop' : ''}${hand ? ' hand' : ''}" data-k="${esc(it.k)}" tabindex="0" role="button" title="${esc(tip)}" aria-label="${esc(tip)}">`
-    + `<div class="pic">${src ? `<img loading="lazy" draggable="false" src="${src}" alt="">` : ''}<svg viewBox="${x} ${y} ${s} ${s}">${src ? '' : `<image href="/img/${f.id}.jpg?${built}" width="${f.w}" height="${f.h}"/>`}${shape}</svg></div>`
+    + `<div class="pic">${src ? `<img loading="lazy" draggable="false" src="${src}" alt="">` : ''}<svg viewBox="${x} ${y} ${s} ${s}">${src ? '' : `<image href="img/${f.id}.jpg?${built}" width="${f.w}" height="${f.h}"/>`}${shape}</svg></div>`
     + `<span class="sc">${fmt(l.s)}${hand ? ' ✓' : ''}</span><button class="ga ${k}" tabindex="-1" title="${k === 'x' ? 'Remove it' : k === 'keep' ? 'Keep it, whatever the cut' : 'Put it back'}" aria-label="${k === 'x' ? 'Remove it' : k === 'keep' ? 'Keep it' : 'Put it back'}">${k === 'x' ? '✕' : k === 'keep' ? '✓' : '↺'}</button>`
     + `${l.taxon ? `<div class="cap">${sci(l.taxon)}</div>` : ''}</div>`;
 }
 function openGal(k) {  // the label in its frame; Enter goes on through the tiles, Esc comes back
   const items = galItems.filter(i => anyLabel(i.f, i.id)), at = items.findIndex(i => i.k === k);
   if (at < 0) return;
-  galTop = $('gal').scrollTop; closePop();
+  galTop = $('gal').scrollTop; closePop(); only = null;
   walk = { kind: 'cut', items, k: -1, end: false };
   history.pushState(null, '', '#' + items[at].f);
   setMode('frame'); go(at); scrollTo(0, 0);
@@ -1867,8 +2227,8 @@ $('x-file').onchange = async e => {
   let d; try { d = JSON.parse(await file.text()); } catch { return say(`${esc(file.name)} could not be read as JSON.`); }
   await flush(); await sendCut();
   try {
-    const r = await post('/api/decisions', { uid: me.uid, session, name: file.name, decisions: d });
-    load(await get('/api/all')); setupCut(); refresh(); if (mode === 'frame' && cur) open(cur.id, true);
+    const r = await post('api/decisions', { uid: me.uid, session, name: file.name, decisions: d });
+    load(await get('api/all')); setupCut(); refresh(); if (mode === 'frame' && cur) open(cur.id, true);
     say(`Loaded ${esc(file.name)}: ${plural(r.labels, 'label')} on ${plural(r.frames, 'frame')}${r.skipped ? `; ${r.skipped} matched no label here and ${r.skipped === 1 ? 'was' : 'were'} skipped` : ''}${isNum(r.cut) ? `; cut ${fmt(r.cut)}` : ''}${r.cut_ignored ? '; its cut was not used, as the cut here is fixed' : ''}.`, 'OK', () => {}, true);
   } catch (err) { say('The decisions were not loaded: ' + esc(err.message)); }
 };
@@ -1885,7 +2245,7 @@ function video() {
   if (!vid.hidden) return closeVideo();
   if (!cur.video) return say('No video for this frame.');
   setAdd(false); setArm(null); deselect(); speed = 0; $('p-speed').textContent = '1×';
-  vid.src = `/video/${cur.video}.mp4?${built}`; vid.hidden = false; $('b-vid').setAttribute('aria-pressed', true); draw(); bar();
+  vid.src = `video/${cur.video}.mp4?${built}`; vid.hidden = false; $('b-vid').setAttribute('aria-pressed', true); draw(); bar();
   vid.onloadedmetadata = () => { $('track').setAttribute('aria-valuemax', vid.duration.toFixed(1)); $('track').querySelector('.mark').style.left = 100 * cur.frame_at / vid.duration + '%'; toMark(); vid.addEventListener('seeked', () => { if (!vid.hidden) { vid.classList.add('on'); vid.play().catch(() => {}); } }, { once: true }); };
   vid.onerror = () => { if (!vid.hidden && vid.error) { closeVideo(); say('The video did not load.'); } };
 }
@@ -1934,7 +2294,7 @@ async function newFrame() {
   const shot = (w, h, q) => { const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(vid, 0, 0, w, h); return c.toDataURL('image/jpeg', q).split(',')[1]; };
   $('p-new').disabled = true;
   try {
-    const d = await post('/api/new', { uid: me.uid, session, from: cur.id, t, jpg: shot(cur.w, cur.h, 0.93), thumb: shot(240, Math.round(240 * cur.h / cur.w), 0.8) });
+    const d = await post('api/new', { uid: me.uid, session, from: cur.id, t, jpg: shot(cur.w, cur.h, 0.93), thumb: shot(240, Math.round(240 * cur.h / cur.w), 0.8) });
     const seen = disk.get('newtip'); disk.set('newtip', '1');
     leaveWalk(); reorder(d); open(d.id);
     if (!live().length) setAdd(true);
@@ -1944,7 +2304,7 @@ async function newFrame() {
 }
 async function dropFrame(id, removed) {
   await flush();
-  let d; try { d = await post('/api/new/' + id, { uid: me && me.uid, session, removed }); } catch { return say('The server refused that.'); }
+  let d; try { d = await post('api/new/' + id, { uid: me && me.uid, session, removed }); } catch { return say('The server refused that.'); }
   leaveWalk(); reorder(d);
   if (removed) { progress(); say('Frame removed', 'Undo', () => dropFrame(id, false)); } else open(id);
 }
@@ -1956,11 +2316,28 @@ $('b-hide').onclick = () => setHide(!hidden);
 $('b-names').onclick = () => { allNames = !allNames; disk.set('names', allNames ? '1' : '0'); $('b-names').setAttribute('aria-pressed', allNames); draw(); retile(); };
 $('b-lit').onclick = () => { lit = !lit; disk.set('lit', lit ? '1' : '0'); $('b-lit').setAttribute('aria-pressed', lit); draw(); retile(); const P = picks(); if (P.length === 1 && !pop.hidden) closeUp(P[0].f, P[0].l); };
 $('b-vid').onclick = video; $('b-undo').onclick = doUndo;
-$('done').onclick = () => cur.done ? reopen() : finish();
+$('done').onclick = () => only ? onlyRight() : cur.done ? reopen() : finish();
+$('done-all').onclick = () => cur.done ? reopen() : finish();
+$('o-x').onclick = leaveOnly;
+$('t-frames').onclick = () => goOnly(tileKey, lower);
 $('prev').onclick = () => step(-1); $('next').onclick = () => step(1);
 $('b-walk').onclick = () => startWalk();
 $('b-names').setAttribute('aria-pressed', allNames); $('b-lit').setAttribute('aria-pressed', lit);
-addEventListener('click', e => { const d = $('export'); if (d.open && !e.target.closest('#export')) d.open = false; });
+addEventListener('click', e => { for (const d of document.querySelectorAll('details.dd')) if (d.open && !e.target.closest('#' + d.id)) d.open = false; });
+// A menu opens under its button and is moved left or right, and given a scroll bar, so all of it stays in the window.
+function fitMenu(d) {
+  const m = d.querySelector('.menu');
+  m.style.left = 'auto'; m.style.right = '0'; m.style.maxHeight = ''; m.style.top = m.style.bottom = '';  // first under the button's right edge, which is on screen, so the page never widens
+  const r = d.getBoundingClientRect(), vw = document.documentElement.clientWidth, w = Math.min(m.offsetWidth, vw - 16);
+  m.style.right = 'auto'; m.style.left = Math.min(Math.max(r.left, 8), vw - 8 - w) - r.left + 'px';
+  // Under the button, unless it would not fit there and there is more room above; never taller than the room it has.
+  const below = innerHeight - r.bottom - 14, above = r.top - 14, up = m.scrollHeight > below && above > below;
+  if (up) { m.style.top = 'auto'; m.style.bottom = 'calc(100% + 6px)'; }
+  m.style.maxHeight = Math.max(0, up ? above : below) + 'px';
+}
+for (const d of document.querySelectorAll('details.dd')) d.addEventListener('toggle', () => { if (d.open) { document.querySelectorAll('details.dd').forEach(o => { if (o !== d) o.open = false; }); fitMenu(d); } });
+addEventListener('resize', () => document.querySelectorAll('details.dd[open]').forEach(fitMenu));
+
 addEventListener('keydown', e => {
   if (!cur || !$('start').hidden || (e.target.matches('input, select, textarea') && e.target.type !== 'checkbox' && e.target.type !== 'range')) return;
   const mod = e.metaKey || e.ctrlKey, inBtn = e.target.closest('button, a, summary');
@@ -1976,9 +2353,9 @@ addEventListener('keydown', e => {
     ...(tune ? { d: () => setShowDropped(!showDropped), c: () => mode === 'cut' ? $('b-frames').click() : showCut(), j: () => nudge(e.shiftKey ? -5 : -1), k: () => nudge(e.shiftKey ? 5 : 1) } : {}) };
   const on = mode === 'cut' ? { ...all, Escape: () => $('b-frames').click() }
     : mode === 'tiles' ? { ...all, Escape: () => tileSel.size && clearTiles(), Enter: () => tileSel.size && right() }
-    : walk && vid.hidden ? { ...all, v: () => hasVideo && video(), b: () => setAdd(!adding), ArrowLeft: () => go(walk.k - 1), ArrowRight: () => go(walk.k + 1), Tab: () => go(walk.k + (e.shiftKey ? -1 : 1)), Enter: () => walk.end ? finish() : right(), Escape: () => adding ? (setAdd(false), walk.end && walkEnd()) : stopWalk() }
+    : walk && vid.hidden ? { ...all, v: () => hasVideo && video(), b: () => setAdd(!adding), ArrowLeft: () => go(walk.k - 1), ArrowRight: () => go(walk.k + 1), Tab: () => go(walk.k + (e.shiftKey ? -1 : 1)), Enter: () => walk.end ? (only ? onlyRight() : finish()) : right(), Escape: () => adding ? (setAdd(false), walk.end && walkEnd()) : stopWalk() }
     : { ...all, s: () => startWalk(), ' ': () => startWalk(), v: () => hasVideo && video(), b: () => setAdd(!adding), ArrowLeft: () => step(-1), ArrowRight: () => step(1), Tab: () => cycle(e.shiftKey ? -1 : 1),
-      Enter: () => { if (!cur.done) finish(); else step(1); }, Escape: () => { if (!vid.hidden) closeVideo(); else if (sel.size) deselect(); else if (adding) setAdd(false); else setArm(null); } };
+      Enter: () => { if (only) onlyRight(); else if (!cur.done) finish(); else step(1); }, Escape: () => { if (!vid.hidden) closeVideo(); else if (sel.size) deselect(); else if (adding) setAdd(false); else setArm(null); } };
   const act = fav && vid.hidden && mode !== 'cut' ? () => picks().length ? name(fav) : mode === 'tiles' ? say('Select some tiles first.') : setArm(armed && key(armed) === key(fav) ? null : fav) : on[k];
   if (!act || ((k === 'Enter' || k === ' ') && inBtn) || (k === 'Tab' && (mode !== 'frame' || e.target.closest('header, aside, #film, #player')))) return;
   e.preventDefault(); act();

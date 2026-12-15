@@ -80,18 +80,28 @@ A bundle is never rebuilt over a review: build into a new folder and load the ol
 
 ## Going through the masks
 
-There are three ways through them.
+Four ways through them, and the name box they share:
 
 - **A frame at a time.** `S` goes through every animal in the frame, the unnamed first, then one name after the other.
   Enter says the label is right, a number key or a typed name changes it, Delete removes it, the arrow keys move on
   without deciding. After the last one, Enter marks the frame right and opens the next.
 - **A name at a time.** `T` shows tiles of every animal with one name, from all frames. A click opens the animal in its
   frame with its name box; Enter goes on to the next tile and Esc returns to the same place in the tiles. Tick tiles
-  (Shift for a range) to name, remove or check many at once.
+  (Shift for a range), or drag across them (with Shift, Ctrl or ⌘ to add to the selection), to name, remove or check
+  many at once. The list of names counts, for each name, the animals and the frames they are in, and how many of each
+  are checked; a frame counts as checked for a name when every animal with that name in it is.
+- **One name's frames.** "Go through its frames", over a name's tiles, opens each frame with that name in turn, with
+  the other animals faded and only those frames in the strip and under ← →. Enter marks every animal with the name in
+  the frame right and opens the next frame that still has some to check; `S` goes through them one by one. "Whole
+  frame is right" checks everything in the frame, and "✕ All frames" goes back to every frame. The address
+  (`#with/<name>/<frame>`) can be shared.
 - **The cut** (with `--tune`). `C` shows the scores of all masks as a histogram and the masks scored just under and at
   or just over the cut, side by side. Drag in the histogram, use the slider, or press `J` / `K` (with Shift: 5) to move
   the cut. If the masks just under the cut are animals, lower it; if those over it are not, raise it. ✓ on a tile keeps
   that mask whatever the cut, ✕ removes it, and a click opens it in its frame (Esc comes back).
+- **The name box.** Clicking an animal opens its name box beside it, placed so it never covers the box's edges or
+  handles when it can help it. Drag the bar at its top to move it, and its bottom-right corner to size it; it then
+  stays where you put it, at that size, for every animal, until you click "↺ Reset" (or double-click the bar).
 
 | To | Do |
 | --- | --- |
@@ -152,12 +162,45 @@ the animal someone else has open. Labels are saved one by one, so two people col
 animal at the same moment, and the second is then shown the first one's version. Every save is also written to
 `edits/history.jsonl` with who made it.
 
+Anyone may change an animal someone else has already labelled; nothing is overwritten. Each animal says who changed it
+last and when, and its **History** lists every version, the agents' own first, with who made each and when. **Restore**
+brings an earlier version back as a new change, so the history keeps them all. **Activity** (top bar, or `/activity`)
+shows who has joined, how many changes each person made and of what kind (checked, named, boxes moved, added, removed,
+frames marked right), their first and last change, the changes per day, and every change in turn with a link to its
+frame. **Export → Every change (CSV)** lists every change, frames marked
+right or opened again included.
+
 There is no password: anyone who can open the page can edit, and the name a reviewer gives is taken as given. Keep the
 server on a private network. An email, when a reviewer gives one, brings their stars back on another computer; it stays
 in `edits/users.json` on the server and never appears in the page, the exports or the history.
 
 `--edits DIR` keeps the reviewers' work outside the bundle, for a bundle on a read-only drive. See
 [docs/team-server.md](docs/team-server.md) for keeping a server running and backing up the work.
+
+### Several sites on one server
+
+A survey with several sites, or several batches, can be one page with a tab for each. List them in a file:
+
+```json
+{"title": "Canyon survey",
+ "sites": [{"key": "upper", "name": "Upper slope", "bundle": "upper/review"},
+           {"key": "mid", "name": "Mid-slope", "bundle": "mid/review", "cut": 70}]}
+```
+
+```bash
+mask-review hub sites.json --bind 0.0.0.0 --port 8780
+```
+
+Paths are relative to the file. A site may also give `"tune": true` and `"edits"`, as `serve` takes them. Each site is
+at `/s/<key>/` and keeps its own review in its own `edits/`, so a bundle reviewed on its own before carries on where it
+was. The reviewers are one list for all sites, `users.json` beside the file: whoever signs in on one site is signed in
+on every one, and the profiles each site already had are added to it when the server starts. **Activity** shows every
+site together, with a table of each site's progress, the changes per day by person or by site, and the site of each
+change; or one site at a time. Its CSV gains a `site` column.
+
+To bring together reviews that people already have open on ports of their own, give each site its old `"port"` and the
+hub one of those ports. The hub answers on all of them: a page left open keeps saving, and an old link opens the site's
+tab. Stop the old servers first, since two servers must never write the same review.
 
 ## Names
 
