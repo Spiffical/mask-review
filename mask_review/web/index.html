@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mask review</title>
+<link rel="preload" href="api/start" as="fetch" crossorigin>
+<link rel="preload" href="taxa.json" as="fetch" crossorigin>
 <style>
 /* mask-review. One dark bench: deep-sea frames are dim, so nothing on the page is brighter than the animals. Colour belongs to the taxa.
    Served by mask_review/server.py, which also holds the kept rule this page mirrors (covered, checked, keptL). */
@@ -632,6 +634,7 @@ async function post(u, body, opt) {
   return d;
 }
 const get = u => fetch(u).then(r => r.json());
+const begin = async () => { const r = await fetch('api/start'); return (r.ok ? r : await fetch('api/all')).json(); };  // every frame and label, without outlines
 
 /* ---- what lies under what: each taxon's line is every AphiaID above it, from the kingdom down ---- */
 const above = new Map(), lines = new Map(), byName = new Map();  // taxa only met in lines; lines of names the list does not have; names in lower case
@@ -672,13 +675,62 @@ async function learn() {  // names the list does not have: ask WoRMS once, from 
 /* ---- labels: what changed, saving, undo ---- */
 const state = l => JSON.stringify([l.box, l.taxon ? { id: l.taxon.id, name: l.taxon.name, rank: l.taxon.rank } : null, l.note || '', !!l.unsure, !!l.removed, !!l.ok]);
 const restore = (l, s) => { [l.box, l.taxon, l.note, l.unsure, l.removed, l.ok] = JSON.parse(s); };
+/* ---- outlines and the agents' reasons: most of the data, so they follow once the page is up ---- */
+const detail = new Map();  // frame -> { label: [outlines, reason] }: the bundle's own, so they hold for as long as the page is open
+let parts = 0, gotParts = new Set(), detailRun = 0;
+function whole(f) {  // puts back what the list leaves out because it is the same for nearly every label (store.py, light())
+  f.done = !!f.done; f.by = f.by || ''; f.at = f.at || ''; if (f.done_cut === undefined) f.done_cut = null;
+  for (const l of f.labels) {
+    if (l.was === undefined) l.was = { box: l.box.slice(), taxon: l.taxon && { ...l.taxon } };
+    l.rev = l.rev || 0; l.poly = l.poly || [];
+  }
+  fill(f);
+}
+function fill(f) { const d = detail.get(f.id); if (d) for (const l of f.labels) { const x = d[l.id]; if (x) { l.poly = x[0]; if (x[1]) l.why = x[1]; } } }
+function ring(r) {  // an outline sent as steps from point to point (store.py, steps()), as points
+  if (!r.length || Array.isArray(r[0])) return r;
+  const out = []; for (let k = 0, x = 0, y = 0; k < r.length; k += 2) out.push([x += r[k], y += r[k + 1]]);
+  return out;
+}
+function arrived(d) {  // into the labels, and onto the screen where they show
+  const got = new Set();
+  for (const id in d) if (!detail.has(id)) {
+    for (const i in d[id]) d[id][i][0] = d[id][i][0].map(ring);
+    detail.set(id, d[id]); got.add(id); if (frames.has(id)) fill(frames.get(id));
+  }
+  if (!got.size || !cur) return;
+  if (got.has(cur.id) && mode === 'frame') {
+    draw();
+    const P = pop.hidden ? [] : picks();
+    if (P.length === 1) { if ($('p-src') && P[0].l.why) $('p-src').firstChild.data = about(P[0].l) + ' '; closeUp(P[0].f, P[0].l); }
+  }
+  if (mode === 'tiles') for (const it of tileItems) if (got.has(it.f)) paintTile(it);
+  recut();
+}
+const bring = (u, priority) => fetch(u, { priority }).then(r => r.ok ? r.json() : Promise.reject(r.status));
+async function detailOf(id) {  // the open frame's, at once
+  const b = built;
+  if (!detail.has(id) && !frames.get(id).new) try { const d = await bring(`shapes/${encodeURIComponent(id)}.json?${b}`, 'high'); if (b === built) arrived(d); } catch {}
+}
+async function details() {  // everyone's, a part at a time, from the open frame on; a browser that was here before has them already
+  const run = ++detailRun, n = parts, k0 = n ? Math.floor(Math.max(0, order.indexOf(cur.id)) / order.length * n) : 0;
+  for (let j = 0; j < n; j++) {
+    const k = (k0 + j) % n;
+    while (!gotParts.has(k)) {
+      try { const d = await bring(`shapes.json?part=${k}&v=${built}`, 'low'); if (run !== detailRun) return; arrived(d); gotParts.add(k); }
+      catch (e) { if (isNum(e)) return; await new Promise(r => setTimeout(r, 5000)); if (run !== detailRun) return; }  // no answer: try again
+    }
+  }
+}
+
 const pend = new Map();  // frame -> { ids, done }: changed here, not sent yet
 let sending = null, saving = null, saveTimer = 0, failing = false, undo = [];
-function adopt(f) { f.mark = new Map(f.labels.map(l => [l.id, state(l)])); f.markDone = f.done; frames.set(f.id, f); }
+function adopt(f) { whole(f); f.mark = new Map(f.labels.map(l => [l.id, state(l)])); f.markDone = f.done; frames.set(f.id, f); }
 function load(all) {
   const mine = [];
   for (const [fr, p] of pend) for (const id of p.ids) { const f = frames.get(fr), l = f && f.labels.find(x => x.id === id); if (l) mine.push([fr, l]); }
-  ({ boot, seq, built, title } = all); page = page || all.page;
+  if (all.built !== built) { detail.clear(); gotParts = new Set(); }
+  ({ boot, seq, built, title } = all); page = page || all.page; parts = all.parts || 0;
   cutMode = all.mode === 'tune' ? 'tune' : 'fixed'; scoreName = all.score || 'score'; logsName = all.logs || null; hasVideo = !!all.video;
   cut0 = isNum(all.cut0) ? all.cut0 : null; if (!cutPending) cut = isNum(all.cut) ? all.cut : null;
   frames = new Map(); order = all.frames.map(f => f.id); all.frames.forEach(adopt);
@@ -688,7 +740,7 @@ function load(all) {
     if (x) restore(x, state(l)); else f.labels.push(l);
     f.mark.set(l.id, state(l));
   }
-  if (cur) cur = frames.get(cur.id) || frames.get(order[0]);
+  if (cur) { cur = frames.get(cur.id) || frames.get(order[0]); details(); }
 }
 const pending = f => { if (!pend.has(f.id)) pend.set(f.id, { ids: new Set(), done: false }); return pend.get(f.id); };
 const mineNow = (f, id) => (pend.get(f.id) && pend.get(f.id).ids.has(id)) || (sending && sending.get(f.id) && sending.get(f.id).ids.has(id)) || (drag && drag.l && drag.l.id === id && cur === f);
@@ -739,7 +791,7 @@ async function flush(leaving) {
       status('Saved'); if (d.theirs.length || (d.bad && d.bad.length)) refresh();
     })
     .catch(async e => {
-      if (e.status === 400) { sending = null; status('Not saved', true); load(await get('api/all')); open(cur.id, true); say('The server refused that change: ' + esc(e.message)); return; }
+      if (e.status === 400) { sending = null; status('Not saved', true); load(await begin()); open(cur.id, true); say('The server refused that change: ' + esc(e.message)); return; }
       for (const [fr, p] of sending) { const q = pending({ id: fr }); p.ids.forEach(i => q.ids.add(i)); q.done = q.done || p.done; }
       if (e.status === 401) { signedOut(); return; }
       failing = true; status('Not saved, retrying', true);
@@ -807,7 +859,7 @@ async function sync() {
   try {
     if (me) {
       const d = await post('api/sync', { uid: me.uid, session, boot, seq, frame: mode === 'frame' && cur ? cur.id : '', sel: mode === 'frame' ? [...sel].slice(0, 3) : [] });
-      if (d.reload) { load(await get('api/all')); setupCut(); refresh(); if (cur && mode === 'frame') open(cur.id, true); }
+      if (d.reload) { load(await begin()); setupCut(); refresh(); if (cur && mode === 'frame') open(cur.id, true); }
       else { seq = d.seq; if (d.events.length) take(d.events); }
       if (isNum(d.cut) && d.cut !== cut && !cutPending && !cutSending) setCut(d.cut, false);
       if (JSON.stringify(d.favs) !== JSON.stringify(me.favs) && !favBusy) { me.favs = d.favs; favsChanged(); }
@@ -819,6 +871,7 @@ async function sync() {
   syncTimer = setTimeout(sync, document.hidden ? 8000 : 1200);
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+addEventListener('pageshow', e => { if (e.persisted) sync(); });  // back to a page the browser had put aside
 function take(events) {
   let again = false;
   for (const e of events) {
@@ -912,19 +965,20 @@ function setArm(t) {  // the next clicks on animals give this name
 
 /* ---- frames ---- */
 async function start() {
-  const [all, t] = await Promise.all([get('api/all'), get('taxa.json')]);
+  const uid = disk.get('uid');
+  const [all, t, who] = await Promise.all([begin(), get('taxa.json'), uid ? post('api/hello', { uid }).catch(e => e) : null]);
+  if (who instanceof Error && who.status !== 401) throw who;
   taxa = t.taxa; taxa.forEach(x => byId.set(x.id, x)); taxa.forEach(known);
   for (const [id, [name, rank]] of Object.entries(t.above || {})) known({ id: +id, name, rank });
   for (const x of taxa) (x.line || []).forEach((id, k) => { const a = above.get(id); if (a && !a.line) a.line = x.line.slice(0, k); });
   load(all); learn(); setupCut(); $('b-vid').hidden = !hasVideo;
   document.title = title; $('title').textContent = title; $('title').title = title;
   if (all.hub) siteTabs(all.hub);
-  const uid = disk.get('uid');
-  if (uid) try { me = await post('api/hello', { uid }); } catch (e) { if (e.status !== 401) throw e; }
+  if (who && !(who instanceof Error)) me = who;
   cur = frames.get(order.find(id => !frames.get(id).done) || order[0]);
   route();
   if (me) signedIn(); else profile();
-  sync();
+  sync(); pictured(details);
 }
 // Several sites on one server: a tab for each, and one for the activity of all of them.
 function siteTabs(h) {
@@ -961,9 +1015,17 @@ function open(id, keep, routed) {  // keep: same frame again, leave the zoom and
   if (!same) fit();
   if (mode === 'frame' && !routed) history.replaceState(null, '', frameHash(id));
   refresh();
-  const O = navOrder(), nx = O[O.indexOf(id) + 1];
-  if (nx) new Image().src = `img/${nx}.jpg?${built}`;
+  detailOf(id);
+  pictured(() => {  // then the pictures likely to come next: the two after it, and the next one not checked
+    if (cur !== f) return;
+    const O = navOrder(), k = O.indexOf(id);
+    ahead = [...new Set([O[k + 1], O[k + 2], O.slice(k + 1).find(i => only ? !doneFor(frames.get(i)) : !frames.get(i).done)])].filter(Boolean)
+      .map(i => Object.assign(new Image(), { src: `img/${i}.jpg?${built}` }));
+  });
 }
+let ahead = [];
+// Once the open frame's picture is in, so that nothing else slows it down.
+function pictured(then) { const im = $('img'); if (im.complete) return then(); const go = () => { im.removeEventListener('load', go); im.removeEventListener('error', go); then(); }; im.addEventListener('load', go); im.addEventListener('error', go); }
 const count = f => live(f).length;
 const hush = () => { if (!$('msg').dataset.stay) $('msg').hidden = true; };
 // One count of the top bar: the number checked, of how many, and a ring that fills as they get done.
@@ -980,17 +1042,26 @@ function progress() {
   tally('t-anim', c, a, 'animals', 'An animal is checked when a reviewer said its label is right (Enter, a name, All are right), or marked its frame right while it was shown.');
   tally('t-frame', d, n, 'frames', 'A frame is checked when a reviewer marked it right (Frame is right).');
 }
+let strip = [];  // the strip's buttons in order: { id, b, shows }
 function film() {
   const F = $('film'), on = cur ? cur.id : '', O = navOrder();
-  if (F.children.length !== O.length || [...F.children].some((b, k) => b.dataset.id !== O[k])) F.replaceChildren(...O.map(id => {
-    const b = document.createElement('button'); b.dataset.id = id; b.title = id;
-    b.innerHTML = `<img loading="lazy" src="thumb/${id}.jpg?${built}" alt=""><span class="w"></span><span class="t"></span>`;
-    b.onclick = () => { const again = walk && walk.kind === 'frame'; leaveWalk(); open(id); if (again) startWalk(); };
-    return b;
-  }));
-  for (const b of F.children) {
-    const f = frames.get(b.dataset.id), n = only ? onlyOf(f).length : count(f), P = people.filter(p => p.frame === f.id);
+  if (strip.length !== O.length || strip.some((s, k) => s.id !== O[k])) {
+    const had = new Map(strip.map(s => [s.id, s]));
+    strip = O.map(id => {
+      if (had.has(id)) return had.get(id);
+      const b = document.createElement('button'); b.dataset.id = id; b.title = id;
+      b.innerHTML = `<img loading="lazy" src="thumb/${id}.jpg?${built}" alt=""><span class="w"></span><span class="t"></span>`;
+      b.onclick = () => { const again = walk && walk.kind === 'frame'; leaveWalk(); open(id); if (again) startWalk(); };
+      return { id, b, shows: '' };
+    });
+    F.replaceChildren(...strip.map(s => s.b));
+  }
+  for (const s of strip) {
+    const f = frames.get(s.id), b = s.b, n = only ? onlyOf(f).length : count(f), P = people.filter(p => p.frame === f.id);
     const ok = only ? doneFor(f) : f.done, part = !only && f.done && live(f).some(l => !checked(f, l));
+    const shows = [f.id === on, n, ok, part, !!f.new, !!only, ...P.map(p => p.session + p.name)].join('|');
+    if (s.shows === shows) continue;  // as it was
+    s.shows = shows;
     b.className = (f.id === on ? 'on ' : '') + (ok ? (part ? 'part ' : 'ok ') : '') + (f.new ? 'new' : ''); b.querySelector('.t').textContent = ok ? '✓ ' + n : n;
     b.querySelector('.w').innerHTML = P.slice(0, 3).map(p => `<i style="background:${personColour(p.session)}">${esc(initials(p.name))}</i>`).join('');
     b.title = part ? `${f.id}: checked, but the cut has been lowered since and shows labels nobody checked` : f.id;
@@ -1456,12 +1527,13 @@ function dock(on) {
   pop.hidden = false; pane(); if (on) pop.scrollTop = 0;
   const u = pop.querySelector('.unpark'); if (u) u.hidden = !popAt && !popSize;
 }
+const about = l => [l.was === null ? 'Added by ' + (l.by || 'a reviewer') : 'Found by ' + l.made, l.was && l.log && key(l.taxon) === key(l.was.taxon) ? `name from the ${logsName || 'log'}` : (l.agent && (!l.was || !l.was.taxon || l.agent !== l.was.taxon.name) ? `agents: ${l.agent}` : ''), scored(l) ? `${scoreName} ${fmt(l.s)}` : '', l.why || '', l.was && l.by ? `last changed by ${l.by}${l.at ? ', ' + when(l.at) : ''}` : (l.was === null && l.at ? when(l.at) : '')].filter(Boolean).join(' · ');
 function closePop() { pop.hidden = true; pop.replaceChildren(); pop.classList.remove('dock'); pane(); }
 function openPop() {
   const P = picks(); if (!P.length) return closePop();
   const { f, l } = P[0], many = P.length > 1, same = one(P), c = same ? common(l.taxon) : '', bulk = mode === 'tiles';
   const mates = !walk && !bulk && same && l.taxon ? live().filter(x => key(x.taxon) === key(l.taxon)) : [];
-  const src = many ? '' : [l.was === null ? 'Added by ' + (l.by || 'a reviewer') : 'Found by ' + l.made, l.was && l.log && key(l.taxon) === key(l.was.taxon) ? `name from the ${logsName || 'log'}` : (l.agent && (!l.was || !l.was.taxon || l.agent !== l.was.taxon.name) ? `agents: ${l.agent}` : ''), scored(l) ? `${scoreName} ${fmt(l.s)}` : '', l.why || '', l.was && l.by ? `last changed by ${l.by}${l.at ? ', ' + when(l.at) : ''}` : (l.was === null && l.at ? when(l.at) : '')].filter(Boolean).join(' · ');
+  const src = many ? '' : about(l);
   const histB = !many && l.rev ? `<button class="btn plain hist-b" id="p-hist" title="Every version of this label: who changed it and when">History</button>` : '';
   const off = many ? '' : l.removed ? `<div class="state">Removed${l.by ? ' by ' + esc(l.by) : ''}. <button class="btn" id="p-back">Put it back <kbd>X</kbd></button></div>`
     : belowCut(f, l) ? `<div class="state">Under the cut (${esc(scoreName)} ${fmt(l.s)}; the cut is ${fmt(cut)}), so not kept. <button class="btn" id="p-keep">Keep it <kbd>X</kbd></button></div>` : '';
@@ -1469,7 +1541,7 @@ function openPop() {
     : bulk ? `<div class="wnav"><span class="num">${P.length} selected</span><button class="btn plain" id="w-stop" style="margin-left:auto">Clear <kbd>Esc</kbd></button></div>` : '';
   pop.innerHTML = `<div class="grip" title="Drag to move this box; drag its bottom-right corner to size it"><button class="unpark" hidden title="Put it back beside the animal, at its own size">↺ Reset</button></div>${nav}<div id="close-up" ${many ? 'hidden' : ''}></div><div class="in">
     <div class="now"><div>${many ? `<b>${P.length} animals</b>${same ? ': ' + sci(l.taxon) : ''}` : `<b>${sci(l.taxon)}</b>`}${c ? ` <span class="src">${esc(c)}</span>` : ''}</div></div>
-    ${src || histB ? `<div class="src">${esc(src)}${histB ? ' ' + histB : ''}</div><div class="hist" id="p-hist-list" hidden></div>` : ''}${off}
+    ${src || histB ? `<div class="src" id="p-src">${esc(src)}${histB ? ' ' + histB : ''}</div><div class="hist" id="p-hist-list" hidden></div>` : ''}${off}
     ${walk || bulk ? `<button class="btn go" id="p-ok">${many ? 'These are right' : belowCut(f, l) ? 'Keep it' + (walk ? ', next' : '') : !l.taxon ? 'Leave it unnamed' + (walk ? ', next' : '') : 'Right' + (walk ? ', next' : '')} <kbd>Enter</kbd></button>` : ''}
     <div class="favs" id="pop-favs"></div>
     <input id="q" maxlength="200" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="hits" aria-label="Name" placeholder="${same && l.taxon ? 'Type to change the name' : 'Type a common or scientific name'}">
@@ -1763,14 +1835,14 @@ function buildTiles() {
     for (const it of r.items) { tileItems.push(it); const e = tileEl(it); tileEls.set(it.k, e); d.append(e); }
     out.append(d);
   }
-  grid.replaceChildren(out);
+  grid.replaceChildren(out); tileNear = new Set();
   if (!tileItems.length) {
     const n = lower ? 0 : moreBelow(), p = document.createElement('p'); p.className = 'none';
     p.textContent = tileOpen ? 'Nothing left to check here. ' : `No animals with this name${lower ? ' or from its lower taxa' : ''}. `;
     if (n) { const b = document.createElement('button'); b.className = 'btn'; b.textContent = `Show the ${n} from lower taxa`; b.onclick = () => setLower(true); p.append(b); }
     grid.append(p);
   }
-  retile();
+  retile(); watchTiles();
 }
 const cmp = (a, b) => { for (let k = 0; a && b && k < Math.max(a.length, b.length); k++) { const c = (a[k] || '').localeCompare(b[k] || ''); if (c) return c; } return 0; };
 // A lower name with what lies between it and the name picked: Perciformes, Sebastidae, Sebastes.
@@ -1793,21 +1865,33 @@ function cropOf(f, l) {
   const at = (lo, hi, n) => Math.round(s >= n ? (n - s) / 2 : Math.min(Math.max((lo + hi - s) / 2, 0), n - s));
   return { c: [at(b[0], b[2], f.w), at(b[1], b[3], f.h), s], src: null };
 }
-function tileEl(it) {
-  const d = document.createElement('div');
-  d.className = 'tile'; d.dataset.k = it.k; d.tabIndex = 0; d.setAttribute('role', 'button');
-  d.innerHTML = '<div class="pic"></div><button class="sq" role="checkbox" tabindex="-1" aria-label="Select">✓</button><span class="st"></span><div class="cap"></div>';
-  return d;
+const TILE = document.createElement('template');
+TILE.innerHTML = '<div class="tile" tabindex="0" role="button"><div class="pic"></div><button class="sq" role="checkbox" tabindex="-1" aria-label="Select">✓</button><span class="st"></span><div class="cap"></div></div>';
+function tileEl(it) { const d = TILE.content.firstElementChild.cloneNode(true); d.dataset.k = it.k; return d; }
+// A tile gets its picture and outline when it comes near the window: a name can have ten thousand tiles. Its size does not depend on them.
+let tileNear = new Set(), tileEye = null;
+function watchTiles() {
+  if (tileEye) tileEye.disconnect();
+  tileEye = new IntersectionObserver((E, eye) => {
+    for (const e of E) if (e.isIntersecting) { eye.unobserve(e.target); tileNear.add(e.target.dataset.k); picture(e.target); }
+  }, { root: grid.scrollHeight > grid.clientHeight + 1 ? grid : null, rootMargin: '1500px 0px' });
+  for (const d of tileEls.values()) tileEye.observe(d);
+}
+function picture(d) {
+  const k = d.dataset.k, at = k.lastIndexOf('/'), f = frames.get(k.slice(0, at)), l = f && f.labels.find(x => x.id === k.slice(at + 1)); if (!l) return;
+  const c = l.box.join() + masked(l); if (d.dataset.c === c) return;
+  d.dataset.c = c;
+  const { c: [x, y, s], src } = cropOf(f, l), b = l.box;
+  d.querySelector('.pic').innerHTML = `${src ? `<img loading="lazy" draggable="false" src="${src}" alt="">` : ''}<svg viewBox="${x} ${y} ${s} ${s}">${src ? '' : `<image href="img/${f.id}.jpg?${built}" width="${f.w}" height="${f.h}"/>`}${['under', 'line'].map(k => masked(l) ? `<path class="${k}" d="${outline(l)}"/>` : `<rect class="${k}" x="${b[0]}" y="${b[1]}" width="${b[2] - b[0]}" height="${b[3] - b[1]}"/>`).join('')}</svg>`;
 }
 function paintTile(it) {
   const d = tileEls.get(it.k), f = frames.get(it.f), l = f && f.labels.find(x => x.id === it.id); if (!d || !l) return;
-  const out = !keptL(f, l) || !fits(l.taxon), moved = !out && it.g !== '*' && key(l.taxon) !== it.g, c = l.box.join() + masked(l);
-  if (d.dataset.c !== c) {
-    d.dataset.c = c;
-    const { c: [x, y, s], src } = cropOf(f, l), b = l.box;
-    d.querySelector('.pic').innerHTML = `${src ? `<img loading="lazy" draggable="false" src="${src}" alt="">` : ''}<svg viewBox="${x} ${y} ${s} ${s}">${src ? '' : `<image href="img/${f.id}.jpg?${built}" width="${f.w}" height="${f.h}"/>`}${['under', 'line'].map(k => masked(l) ? `<path class="${k}" d="${outline(l)}"/>` : `<rect class="${k}" x="${b[0]}" y="${b[1]}" width="${b[2] - b[0]}" height="${b[3] - b[1]}"/>`).join('')}</svg>`;
-  }
-  d.className = 'tile' + (out ? ' out' : moved ? ' moved' : '') + (tileSel.has(it.k) ? ' sel' : '') + (lastTile === it.k ? ' last' : '');
+  if (tileNear.has(it.k)) picture(d);
+  const out = !keptL(f, l) || !fits(l.taxon), moved = !out && it.g !== '*' && key(l.taxon) !== it.g, on = tileSel.has(it.k);
+  const shows = [out, moved, on, lastTile === it.k, l.unsure, l.note, checked(f, l), l.removed, belowCut(f, l), key(l.taxon), l.taxon && l.taxon.rank, tileKey === '*' || allNames, l.by, l.at].join('|');
+  if (it.shows === shows) return;  // as it was
+  it.shows = shows;
+  d.className = 'tile' + (out ? ' out' : moved ? ' moved' : '') + (on ? ' sel' : '') + (lastTile === it.k ? ' last' : '');
   d.querySelector('.sq').setAttribute('aria-checked', tileSel.has(it.k));
   const st = (l.unsure ? '<span title="Not sure of the name">?</span>' : '') + (l.note ? `<span title="${esc(l.note)}">note</span>` : '') + (checked(f, l) && !l.removed ? '<span class="ok" title="Checked">✓</span>' : '');
   const S = d.querySelector('.st'); if (S.innerHTML !== st) S.innerHTML = st;
@@ -2047,7 +2131,7 @@ async function sendCut() {  // the cut, once a slider drag or a run of key press
   catch (e) {
     cutSending = null;
     if (e.status === 401) return signedOut();
-    if (e.status === 400 || e.status === 403) { load(await get('api/all')); setupCut(); refresh(); return say('The cut was not saved: ' + esc(e.message) + '.'); }
+    if (e.status === 400 || e.status === 403) { load(await begin()); setupCut(); refresh(); return say('The cut was not saved: ' + esc(e.message) + '.'); }
     if (cut === c) { cutPending = true; cutTimer = setTimeout(sendCut, 4000); }
     status('Cut not saved', true);
   }
@@ -2228,7 +2312,7 @@ $('x-file').onchange = async e => {
   await flush(); await sendCut();
   try {
     const r = await post('api/decisions', { uid: me.uid, session, name: file.name, decisions: d });
-    load(await get('api/all')); setupCut(); refresh(); if (mode === 'frame' && cur) open(cur.id, true);
+    load(await begin()); setupCut(); refresh(); if (mode === 'frame' && cur) open(cur.id, true);
     say(`Loaded ${esc(file.name)}: ${plural(r.labels, 'label')} on ${plural(r.frames, 'frame')}${r.skipped ? `; ${r.skipped} matched no label here and ${r.skipped === 1 ? 'was' : 'were'} skipped` : ''}${isNum(r.cut) ? `; cut ${fmt(r.cut)}` : ''}${r.cut_ignored ? '; its cut was not used, as the cut here is fixed' : ''}.`, 'OK', () => {}, true);
   } catch (err) { say('The decisions were not loaded: ' + esc(err.message)); }
 };
@@ -2245,7 +2329,7 @@ function video() {
   if (!vid.hidden) return closeVideo();
   if (!cur.video) return say('No video for this frame.');
   setAdd(false); setArm(null); deselect(); speed = 0; $('p-speed').textContent = '1×';
-  vid.src = `video/${cur.video}.mp4?${built}`; vid.hidden = false; $('b-vid').setAttribute('aria-pressed', true); draw(); bar();
+  vid.src = `video/${cur.video}.mp4?${built}`; vid.hidden = false; $('b-vid').setAttribute('aria-pressed', true); draw(); bar(); if (!ticking) tick();
   vid.onloadedmetadata = () => { $('track').setAttribute('aria-valuemax', vid.duration.toFixed(1)); $('track').querySelector('.mark').style.left = 100 * cur.frame_at / vid.duration + '%'; toMark(); vid.addEventListener('seeked', () => { if (!vid.hidden) { vid.classList.add('on'); vid.play().catch(() => {}); } }, { once: true }); };
   vid.onerror = () => { if (!vid.hidden && vid.error) { closeVideo(); say('The video did not load.'); } };
 }
@@ -2269,7 +2353,8 @@ function bar(t) {
   $('p-play').textContent = vid.paused ? '▶' : '❚❚';
   $('p-mark').setAttribute('aria-pressed', vid.paused && Math.abs(t - cur.frame_at - 0.3 / (cur.fps || 30)) < 0.6 / (cur.fps || 30));
 }
-(function tick() { bar(); requestAnimationFrame(tick); })();
+let ticking = false;
+function tick() { ticking = !vid.hidden; if (ticking) { bar(); requestAnimationFrame(tick); } }  // only while the player is open
 const track = $('track'), tip = track.querySelector('.tip'), posOf = e => { const r = track.getBoundingClientRect(); return Math.min(Math.max((e.clientX - r.left) / r.width, 0), 1) * (vid.duration || 0); };
 track.addEventListener('pointerdown', e => { if (!vid.duration) return; wasPlaying = !vid.paused; vid.pause(); track.setPointerCapture(e.pointerId); seek(posOf(e)); });
 track.addEventListener('pointermove', e => {
